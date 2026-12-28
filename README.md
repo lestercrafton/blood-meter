@@ -3,6 +3,8 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![Version: v0.1.0](https://img.shields.io/badge/version-v0.1.0-informational.svg)](workspace.blood)
 [![Blood Toolchain: 0.0.21](https://img.shields.io/badge/blood-0.0.21%20tested%20%7C%200.0.25%20idioms-orange.svg)](workspace.blood)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-lestercrafton-blood-meter-c08a2b24/badge.svg)](https://www.tensorblock.co/mcp/servers/github-lestercrafton-blood-meter-c08a2b24)
+
 
 Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetTicket` reserve/settle/release), `#1535` idempotency-safe retry & circuit-breaker engine, and strict JSON Schema Draft 2020-12 conformance validator written in Anomaly's [Blood](https://github.com/anomalyco/blood) programming language, dual-licensed under **MIT OR Apache-2.0**.
 
