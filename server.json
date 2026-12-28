@@ -4,6 +4,7 @@
   "title": "Blood Meter",
   "description": "Linear-typed micro-USD budget ledger, #1535 retry guard & Draft 2020-12 JSON Schema gate.",
   "version": "0.1.0",
+  "websiteUrl": "https://github.com/lestercrafton/blood-meter#quickstart",
   "repository": {
     "url": "https://github.com/lestercrafton/blood-meter",
     "source": "github"
