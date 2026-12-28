@@ -1,7 +1,7 @@
 {
   "name": "blood-meter",
   "displayName": "Blood Meter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Overflow-safe integer micro-USD/token budget ledger with compile-time linear BudgetTicket accounting, #1535 idempotent-safe HTTP retry & circuit-breaker engine, and strict JSON Schema Draft 2020-12 conformance validator.",
   "license": "MIT OR Apache-2.0",
   "repository": "https://github.com/lestercrafton/blood-meter",

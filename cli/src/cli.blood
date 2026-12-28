@@ -1,7 +1,7 @@
 namespace cli
 
 pub const MAX_INPUT_BYTES: u64 = core.MAX_INPUT_BYTES
-pub const VERSION_STR: str = "blood-meter 0.1.0 (blood 0.0.21, schema blood-meter/v1)"
+pub const VERSION_STR: str = "blood-meter 0.2.0 (blood 0.0.21, schema blood-meter/v1)"
 
 priv fn is_all_ascii_ws(raw: [u8]) -> bool {
     for i in 0u64..raw.len {
@@ -208,6 +208,7 @@ priv fn trim_cr_end(line_buf: std.bytes.Bytes) -> u64 {
 priv fn process_session_line(
     line: [u8],
     mut out_buf: std.bytes.Bytes,
+    mut cache: core.SchemaCache,
 ) -> bool needs { std.sys.Stdio } {
     if is_all_ascii_ws(line) {
         return emit_session_error("empty session request line", mut out_buf)
@@ -215,13 +216,14 @@ priv fn process_session_line(
     if !is_valid_utf8_bytes(line) {
         return emit_session_error("session line is not valid UTF-8", mut out_buf)
     }
-    let resp_line = core.dispatch_session_line(line)
+    let resp_line = core.dispatch_session_line_cached(line, mut cache)
     write_str_line(resp_line, mut out_buf)
 }
 
 priv fn run_session_loop(mut out_buf: std.bytes.Bytes) -> u8 needs { std.sys.Stdio } {
     let chunk_buf = std.bytes.Bytes.with_capacity(65536u64)
     let line_buf = std.bytes.Bytes.with_capacity(65536u64)
+    let cache = core.SchemaCache.new()
     let oversized: bool = false
 
     loop {
@@ -241,7 +243,7 @@ priv fn run_session_loop(mut out_buf: std.bytes.Bytes) -> u8 needs { std.sys.Std
                 }
             } else if line_buf.len() > 0u64 {
                 let end_idx = trim_cr_end(line_buf)
-                let wrote_ok = process_session_line(line_buf.view_range(0u64, end_idx), mut out_buf)
+                let wrote_ok = process_session_line(line_buf.view_range(0u64, end_idx), mut out_buf, mut cache)
                 line_buf.clear()
                 if !wrote_ok {
                     return 2u8
@@ -273,7 +275,7 @@ priv fn run_session_loop(mut out_buf: std.bytes.Bytes) -> u8 needs { std.sys.Std
                         } else {
                             nl_pos
                         }
-                        let wrote_ok = process_session_line(cv[scan_pos..end_idx], mut out_buf)
+                        let wrote_ok = process_session_line(cv[scan_pos..end_idx], mut out_buf, mut cache)
                         if !wrote_ok {
                             return 2u8
                         }
@@ -290,7 +292,7 @@ priv fn run_session_loop(mut out_buf: std.bytes.Bytes) -> u8 needs { std.sys.Std
                             line_buf.push_bytes(cv[scan_pos..nl_pos])
                         }
                         let end_idx = trim_cr_end(line_buf)
-                        let wrote_ok = process_session_line(line_buf.view_range(0u64, end_idx), mut out_buf)
+                        let wrote_ok = process_session_line(line_buf.view_range(0u64, end_idx), mut out_buf, mut cache)
                         line_buf.clear()
                         if !wrote_ok {
                             return 2u8

@@ -14,7 +14,7 @@ pub fn eval_schema_bytes(raw: [u8]) -> SchemaValidationReport fails { MeterError
     validate_schema_request_bytes(raw)?
 }
 
-pub fn eval_gate_cursor_ex(root: std.json.Cursor, allow_session_meta: bool) -> GateReport fails { MeterError } {
+pub fn eval_gate_cursor_cached(root: std.json.Cursor, allow_session_meta: bool, cache: SchemaCache) -> GateReport fails { MeterError } {
     let rk = try { root.kind()? } catch {
         std.json.Bad { .. } => fail .InvalidJson { detail: "malformed GateRequest", offset: root.offset() },
     }
@@ -75,7 +75,7 @@ pub fn eval_gate_cursor_ex(root: std.json.Cursor, allow_session_meta: bool) -> G
                     seen = seen | 4u64
                     let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad schema field", offset: it.offset() } }
                     if !(vk is .Null) {
-                        let s_rep = validate_schema_request_cursor(f.value)?
+                        let s_rep = validate_schema_request_cursor_cached(f.value, false, cache)?
                         schema_passed = s_rep.valid
                         if !s_rep.valid {
                             reasons.push("schema validation failed with ${s_rep.error_count} error(s)")
@@ -106,6 +106,11 @@ pub fn eval_gate_cursor_ex(root: std.json.Cursor, allow_session_meta: bool) -> G
         schema_report,
         reasons,
     }
+}
+
+pub fn eval_gate_cursor_ex(root: std.json.Cursor, allow_session_meta: bool) -> GateReport fails { MeterError } {
+    let empty_cache = SchemaCache.new()
+    eval_gate_cursor_cached(root, allow_session_meta, empty_cache)?
 }
 
 pub fn eval_gate_bytes(raw: [u8]) -> GateReport fails { MeterError } {
@@ -233,7 +238,65 @@ fn parse_session_meta(root: std.json.Cursor) -> SessionMeta fails { MeterError }
     SessionMeta { op: op_str, id_raw }
 }
 
-fn dispatch_session_inner(raw: [u8]) -> (DispatchOutcome, Option<str>) fails { MeterError } {
+fn handle_register_schema(root: std.json.Cursor, mut cache: SchemaCache) -> str fails { MeterError } {
+    let rk = try { root.kind()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed register-schema request", offset: root.offset() },
+    }
+    if !(rk is .Object) {
+        fail .ValidationFailed { detail: "register-schema input must be a JSON object" }
+    }
+    let seen: u64 = 0u64
+    let sid_opt: Option<str> = .None
+    let doc_opt: Option<SchemaDoc> = .None
+    let it = root
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed register-schema object", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("schema_id") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'schema_id'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    let s = try { f.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .ValidationFailed { detail: "schema_id must be a string" },
+                    }
+                    sid_opt = .Some(s)
+                } else if f.key_eq("schema") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'schema'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    doc_opt = .Some(compile_schema_from_cursor(f.value)?)
+                } else if f.key_eq("op") || f.key_eq("id") {
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in register-schema request" }
+                }
+            },
+        }
+    }
+    if seen != 3u64 {
+        fail .ValidationFailed { detail: "register-schema requires 'schema_id' and 'schema'" }
+    }
+    let sid = match sid_opt {
+        .Some(s) => s,
+        .None => fail .ValidationFailed { detail: "missing schema_id" },
+    }
+    let doc = match doc_opt {
+        .Some(d) => d,
+        .None => fail .ValidationFailed { detail: "missing schema" },
+    }
+    cache.insert(sid, move doc)?
+    let w = std.json.Writer.with_capacity(sid.len() + 96u64)
+    w.begin_object()
+    w.field_str("version", SCHEMA_VERSION)
+    w.field_bool("registered", true)
+    w.field_str("schema_id", sid)
+    w.field_u64("cached_count", cache.len())
+    w.end_object()
+    w.finish()
+}
+
+fn dispatch_session_inner_cached(raw: [u8], mut cache: SchemaCache) -> (DispatchOutcome, Option<str>) fails { MeterError } {
     validate_json_frame_fast(raw)?
     let root = std.json.Cursor.new(raw)
     let meta = parse_session_meta(root)?
@@ -247,17 +310,25 @@ fn dispatch_session_inner(raw: [u8]) -> (DispatchOutcome, Option<str>) fails { M
         let dec = evaluate_retry(inp)?
         let code: u8 = if dec.decision == "RETRY_WITH_BACKOFF" { 0u8 } else { 1u8 }
         (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(dec) }, meta.id_raw)
+    } else if meta.op == "register-schema" {
+        let receipt = handle_register_schema(root, mut cache)?
+        (DispatchOutcome { exit_code: 0u8, receipt_json: receipt }, meta.id_raw)
     } else if meta.op == "validate-schema" {
-        let rep = validate_schema_request_cursor_ex(root, true)?
+        let rep = validate_schema_request_cursor_cached(root, true, cache)?
         let code: u8 = if rep.valid { 0u8 } else { 1u8 }
         (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }, meta.id_raw)
     } else if meta.op == "gate" {
-        let rep = eval_gate_cursor_ex(root, true)?
+        let rep = eval_gate_cursor_cached(root, true, cache)?
         let code: u8 = if rep.passed { 0u8 } else { 1u8 }
         (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }, meta.id_raw)
     } else {
         fail .ValidationFailed { detail: "unknown session op '${meta.op}'" }
     }
+}
+
+fn dispatch_session_inner(raw: [u8]) -> (DispatchOutcome, Option<str>) fails { MeterError } {
+    let empty_cache = SchemaCache.new()
+    dispatch_session_inner_cached(raw, mut empty_cache)?
 }
 
 pub fn dispatch_request_bytes(raw: [u8]) -> DispatchOutcome {
@@ -270,9 +341,9 @@ pub fn dispatch_request_bytes(raw: [u8]) -> DispatchOutcome {
     res
 }
 
-pub fn dispatch_session_line(raw: [u8]) -> str {
+pub fn dispatch_session_line_cached(raw: [u8], mut cache: SchemaCache) -> str {
     let res = try {
-        let pair = dispatch_session_inner(raw)?
+        let pair = dispatch_session_inner_cached(raw, mut cache)?
         let out = pair.0
         let w = std.json.Writer.with_capacity(out.receipt_json.len() + 64u64)
         w.begin_object()
@@ -303,4 +374,9 @@ pub fn dispatch_session_line(raw: [u8]) -> str {
         },
     }
     res
+}
+
+pub fn dispatch_session_line(raw: [u8]) -> str {
+    let empty_cache = SchemaCache.new()
+    dispatch_session_line_cached(raw, mut empty_cache)
 }

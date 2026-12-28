@@ -1,0 +1,34 @@
+{
+  "float_drift": {
+    "n_charges": 10000,
+    "exact_sum_micro_usd": 3666400,
+    "f64_sum_usd": 3.666400000001,
+    "f64_drift_usd": "+7.079e-13",
+    "f64_drift_micro_usd": 7.08e-07,
+    "f64_10k_cap_false_reject": true,
+    "f64_01_02_gt_03_bug": true,
+    "blood_meter_exact_micro_usd_ok": true
+  },
+  "retry_safety": {
+    "total_cases": 1000,
+    "unsafe_cases": 500,
+    "safe_cases": 500,
+    "arms": {
+      "blood_meter": {
+        "unsafe_retries": 0,
+        "missed_safe_retries": 0,
+        "circuit_violations": 0
+      },
+      "naive_always_retry": {
+        "unsafe_retries": 400,
+        "missed_safe_retries": 0,
+        "circuit_violations": 100
+      },
+      "naive_status_only_retry": {
+        "unsafe_retries": 400,
+        "missed_safe_retries": 0,
+        "circuit_violations": 100
+      }
+    }
+  }
+}

@@ -61,3 +61,22 @@ Net gains (Baseline -> Final Opt 2):
 - Removed redundant `f.value.raw()?` calls in `parse_session_meta` and `allow_session_meta` skip arms (`Cursor.next_field()` already advances past each value).
 
 **Measured impact**: Batched 5,000-op CPU isolation dropped further from `53.00 ms` (`94,340.9 ops/s`) to **`51.52 ms` (`97,057.8 ops/s`, `65.20 MB/s`)** — a **+32.4% cumulative throughput gain** over the unoptimized baseline — while all 18 unit/CLI tests, 256-seed VM & release property tests, 81/81 Draft 2020-12 conformance cases, 6/6 negative fixtures, 11/11 MCP suites, and 12/12 Agensi checks continued to pass cleanly.
+
+---
+
+## Optimization 3 (`v0.2.0`): Compiled-Schema Cache (`register-schema` / `schema_id`)
+
+**Bottleneck diagnosed**:
+In repeated tool-schema gating (e.g., energy-dispatch, GPU reservation, and agent-tool MCP endpoints), re-parsing and re-compiling the identical Draft 2020-12 schema JSON on every `validate-schema` or `gate` request dominated CPU time (`28,238.4 ops/s`, `p50 0.0237 ms` inline).
+
+**Changes implemented** (`core/src/schema2020.blood`, `core/src/engine.blood`, `cli/src/cli.blood`):
+- Extracted `pub struct SchemaDoc` and `pub struct SchemaCache` (`MAX_CACHED_SCHEMAS = 64u64`) inside zero-capability `core/`.
+- Added `compile_schema_from_cursor` and `validate_schema_request_cursor_cached`, plus `handle_register_schema`, `dispatch_session_line_cached`, and `eval_gate_cursor_cached`.
+- Wired persistent `SchemaCache` into `cli/src/cli.blood`'s `--session` loop so callers send `{"op":"register-schema","schema_id":"...","schema":{...}}` once and reference `"schema_id"` on subsequent `validate-schema` and `gate` calls.
+- Kept `EvalAnn` annotation tracking (`unevaluatedProperties`, `unevaluatedItems`) gated behind `doc.has_uneval` so schemas without `unevaluated*` pay zero annotation-tracking overhead.
+
+**Measured impact (`python3 -B -I bench/recount_accepted.py`, 3 interleaved trials × 500 nested schemas, median of 3)**:
+- `blood_session_inline`: `17.71 ms` wall, `28,238.4 ops/s`, `p50 0.0237 ms`, `p95 0.0330 ms`, `2,416 KB` RSS.
+- **`blood_session_cached`**: **`8.84 ms` wall**, **`56,576.8 ops/s`**, **`p50 0.0120 ms`**, **`p95 0.0171 ms`**, **`2,432 KB` RSS**.
+- **Net gain**: **2.00× throughput** (`p50 0.0237 -> 0.0120 ms`, `p95 0.0330 -> 0.0171 ms`) for **`+16 KB` RSS**.
+- Beats `py_jsonschema_compiled` (`38,391.5 ops/s`, `25,024 KB` RSS) by **1.47×** with **10.3× less RAM**, and `ajv_fresh` (`238.8 ops/s`, `124,853 KB` RSS) by **236.9×** with **51.3× less RAM**. In-process V8 JIT `ajv_compiled` (`550,029.6 ops/s`, `30,810 KB` RSS) remains **9.7× faster** than subprocess IPC at **12.7× more RAM**.

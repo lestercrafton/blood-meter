@@ -518,3 +518,77 @@ test "prop_schema2020_decimal_and_canonical_invariants" (seed: u64) {
     )?
     assert !r_uniq.valid
 }
+
+test "v020 draft2020 keywords contains propertyNames dependents unevaluated" {
+    let r_contains_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"contains\":{\"type\":\"integer\"},\"minContains\":2,\"maxContains\":3}").view_of(),
+        std.bytes.of_str("[\"a\",1,2,\"b\"]").view_of(),
+    )?
+    assert r_contains_ok.valid
+
+    let r_contains_zero = validate_schema_bytes(
+        std.bytes.of_str("{\"contains\":false,\"minContains\":0}").view_of(),
+        std.bytes.of_str("[1,2]").view_of(),
+    )?
+    assert r_contains_zero.valid
+
+    let r_pn_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"propertyNames\":{\"minLength\":3}}").view_of(),
+        std.bytes.of_str("{\"ok\":1}").view_of(),
+    )?
+    assert !r_pn_bad.valid
+
+    let r_dr_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"dependentRequired\":{\"credit_card\":[\"billing_address\"]}}").view_of(),
+        std.bytes.of_str("{\"credit_card\":\"4111\"}").view_of(),
+    )?
+    assert !r_dr_bad.valid
+
+    let r_ds_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"dependentSchemas\":{\"a\":{\"properties\":{\"b\":{\"type\":\"integer\"}},\"required\":[\"b\"]}}}").view_of(),
+        std.bytes.of_str("{\"a\":1,\"b\":2}").view_of(),
+    )?
+    assert r_ds_ok.valid
+
+    let r_uep_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"allOf\":[{\"properties\":{\"a\":{\"type\":\"integer\"}}}],\"properties\":{\"b\":{\"type\":\"string\"}},\"unevaluatedProperties\":false}").view_of(),
+        std.bytes.of_str("{\"a\":1,\"b\":\"x\"}").view_of(),
+    )?
+    assert r_uep_ok.valid
+
+    let r_uep_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"allOf\":[{\"properties\":{\"a\":{\"type\":\"integer\"}}}],\"unevaluatedProperties\":false}").view_of(),
+        std.bytes.of_str("{\"a\":1,\"extra\":2}").view_of(),
+    )?
+    assert !r_uep_bad.valid
+
+    let r_uei_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"prefixItems\":[{\"type\":\"string\"}],\"contains\":{\"type\":\"boolean\"},\"unevaluatedItems\":false}").view_of(),
+        std.bytes.of_str("[\"hi\",true]").view_of(),
+    )?
+    assert r_uei_ok.valid
+
+    let r_uei_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"prefixItems\":[{\"type\":\"string\"}],\"unevaluatedItems\":false}").view_of(),
+        std.bytes.of_str("[\"hi\",99]").view_of(),
+    )?
+    assert !r_uei_bad.valid
+
+    let pat_failed = try {
+        let _ = validate_schema_bytes(
+            std.bytes.of_str("{\"pattern\":\"^a\"}").view_of(),
+            std.bytes.of_str("\"abc\"").view_of(),
+        )?
+        false
+    } catch {
+        MeterError.SchemaError { .. } => true,
+        MeterError.InvalidJson { .. }
+        | MeterError.ValidationFailed { .. }
+        | MeterError.Overflow { .. }
+        | MeterError.BudgetExceeded { .. }
+        | MeterError.StepCapExceeded { .. }
+        | MeterError.UnknownModel { .. }
+        | MeterError.InvalidTicket { .. } => false,
+    }
+    assert pat_failed
+}

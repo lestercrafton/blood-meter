@@ -1,10 +1,10 @@
 ---
 name: blood-meter-check
-version: 0.1.0
+version: 0.2.0
 description: Verify overflow-safe micro-USD budget ledgers, #1535 idempotent-safe HTTP retry/circuit-breaker rules, and strict JSON Schema Draft 2020-12 gates offline.
 ---
 
-# Verify budget ledgers, `#1535` retry safety, and Draft 2020-12 schemas (`v0.1.0`)
+# Verify budget ledgers, `#1535` retry safety, and Draft 2020-12 schemas (`v0.2.0`)
 
 Use this free offline companion to `blood-meter` to verify agent spend limits (`micro_usd` exact integer accounting), idempotency-aware HTTP retry and circuit-breaker transitions (`anomalyco/blood#1535`), and strict JSON Schema Draft 2020-12 validation on **supplied inline JSON payloads** without disk access, subprocesses, or network calls.
 

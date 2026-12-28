@@ -1,0 +1,1858 @@
+{
+  "suite_sha": "5010d028b8ad1ae1cce4ee85e495730cd38f374a",
+  "core_total": 1262,
+  "format_total": 955,
+  "summaries": [
+    {
+      "runner": "blood_meter_v010",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 948,
+      "fail": 163,
+      "unsupported_fail_closed": 151,
+      "crash": 0,
+      "overall_pass_pct": 75.12,
+      "supported_accuracy_pct": 85.33,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 22,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 18,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 42,
+          "fail": 34,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 19,
+          "fail": 11,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 11,
+          "fail": 11,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 48,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 53,
+          "fail": 0,
+          "unsupported": 6,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 54,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 39,
+          "fail": 1,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 10,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 16,
+          "fail": 13,
+          "unsupported": 0,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 28,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 17,
+          "fail": 6,
+          "unsupported": 0,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 30,
+          "fail": 1,
+          "unsupported": 21,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 20,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 47,
+          "fail": 31,
+          "unsupported": 2,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 85,
+          "fail": 47,
+          "unsupported": 2,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 5,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 7
+        }
+      },
+      "sample_fails": [
+        {
+          "id": "additionalProperties.json#0.5",
+          "group": "additionalProperties being false does not allow other properties",
+          "desc": "patternProperties are not additional properties",
+          "detail": "boolean schema 'false' rejects all instances"
+        },
+        {
+          "id": "additionalProperties.json#1.0",
+          "group": "non-ASCII pattern with additionalProperties",
+          "desc": "matching the pattern is valid",
+          "detail": "boolean schema 'false' rejects all instances"
+        },
+        {
+          "id": "contains.json#0.3",
+          "group": "contains keyword validation",
+          "desc": "array without items matching schema is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#0.4",
+          "group": "contains keyword validation",
+          "desc": "empty array is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#1.2",
+          "group": "contains keyword with const keyword",
+          "desc": "array without item 5 is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#2.1",
+          "group": "contains keyword with boolean schema true",
+          "desc": "empty array is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#3.0",
+          "group": "contains keyword with boolean schema false",
+          "desc": "any non-empty array is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#3.1",
+          "group": "contains keyword with boolean schema false",
+          "desc": "empty array is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#4.0",
+          "group": "items + contains",
+          "desc": "matches items, does not match contains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#5.0",
+          "group": "prefixItems + contains",
+          "desc": "empty array",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#5.1",
+          "group": "prefixItems + contains",
+          "desc": "shorter than the tuple, no matching item",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#5.3",
+          "group": "prefixItems + contains",
+          "desc": "longer than the tuple, no matching item",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#7.0",
+          "group": "contains evaluates nested arrays independently",
+          "desc": "matching array followed by an empty array",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#7.2",
+          "group": "contains evaluates nested arrays independently",
+          "desc": "second array contains no matching item",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#8.1",
+          "group": "contains with false if subschema",
+          "desc": "empty array is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#11.0",
+          "group": "minContains=1 with contains",
+          "desc": "empty data",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#11.1",
+          "group": "minContains=1 with contains",
+          "desc": "no elements match",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#12.0",
+          "group": "minContains=2 with contains",
+          "desc": "empty data",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#12.1",
+          "group": "minContains=2 with contains",
+          "desc": "all elements match, invalid minContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#12.2",
+          "group": "minContains=2 with contains",
+          "desc": "some elements match, invalid minContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#13.0",
+          "group": "minContains=2 with contains with a decimal value",
+          "desc": "one element matches, invalid minContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#14.0",
+          "group": "maxContains = minContains",
+          "desc": "empty data",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#14.1",
+          "group": "maxContains = minContains",
+          "desc": "all elements match, invalid minContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#14.2",
+          "group": "maxContains = minContains",
+          "desc": "all elements match, invalid maxContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#15.0",
+          "group": "maxContains < minContains",
+          "desc": "empty data",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#15.1",
+          "group": "maxContains < minContains",
+          "desc": "invalid minContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#15.2",
+          "group": "maxContains < minContains",
+          "desc": "invalid maxContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#15.3",
+          "group": "maxContains < minContains",
+          "desc": "invalid maxContains and minContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#18.2",
+          "group": "minContains = 0 with maxContains",
+          "desc": "too many",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#20.0",
+          "group": "maxContains with contains",
+          "desc": "empty data",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#20.2",
+          "group": "maxContains with contains",
+          "desc": "all elements match, invalid maxContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#20.4",
+          "group": "maxContains with contains",
+          "desc": "some elements match, invalid maxContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#21.1",
+          "group": "maxContains with contains, value with a decimal",
+          "desc": "too many elements match, invalid maxContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#22.0",
+          "group": "minContains < maxContains",
+          "desc": "actual < minContains < maxContains",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#22.2",
+          "group": "minContains < maxContains",
+          "desc": "minContains < maxContains < actual",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "contains.json#23.1",
+          "group": "maxContains = 0 with minContains = 0",
+          "desc": "one matching item",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "dependentRequired.json#1.3",
+          "group": "single dependency",
+          "desc": "missing dependency",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "dependentRequired.json#1.4",
+          "group": "single dependency",
+          "desc": "a null value still triggers the dependency",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "dependentRequired.json#5.3",
+          "group": "multiple dependents required",
+          "desc": "missing dependency",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "dependentRequired.json#5.4",
+          "group": "multiple dependents required",
+          "desc": "missing other dependency",
+          "detail": "expected=False actual=True"
+        }
+      ],
+      "sample_unsupported": [
+        {
+          "id": "anchor.json#0.0",
+          "group": "Location-independent identifier",
+          "detail": "schema error: unsupported or invalid $ref '#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#0.1",
+          "group": "Location-independent identifier",
+          "detail": "schema error: unsupported or invalid $ref '#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#1.0",
+          "group": "Location-independent identifier with absolute URI",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/bar#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#1.1",
+          "group": "Location-independent identifier with absolute URI",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/bar#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#2.0",
+          "group": "Location-independent identifier with base URI change in subschema",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/nested.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#2.1",
+          "group": "Location-independent identifier with base URI change in subschema",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/nested.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#3.0",
+          "group": "same $anchor with different base uri",
+          "detail": "schema error: unsupported or invalid $ref 'child1#my_anchor': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#3.1",
+          "group": "same $anchor with different base uri",
+          "detail": "schema error: unsupported or invalid $ref 'child1#my_anchor': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#4.0",
+          "group": "Reference an anchor with a non-relative URI",
+          "detail": "schema error: unsupported or invalid $ref 'https://example.com/schema-with-anchor#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#4.1",
+          "group": "Reference an anchor with a non-relative URI",
+          "detail": "schema error: unsupported or invalid $ref 'https://example.com/schema-with-anchor#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#5.0",
+          "group": "URN base URI with URN and anchor ref",
+          "detail": "schema error: unsupported or invalid $ref 'urn:uuid:deadbeef-1234-ff00-00ff-4321feebdaed#something': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#5.1",
+          "group": "URN base URI with URN and anchor ref",
+          "detail": "schema error: unsupported or invalid $ref 'urn:uuid:deadbeef-1234-ff00-00ff-4321feebdaed#something': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#6.0",
+          "group": "anchor within remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#6.1",
+          "group": "anchor within remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#7.0",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger': only local JSON Pointers (# or #/...) "
+        },
+        {
+          "id": "anchor.json#7.1",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger': only local JSON Pointers (# or #/...) "
+        },
+        {
+          "id": "anchor.json#8.0",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/detached-ref.json#/$defs/foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#8.1",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/detached-ref.json#/$defs/foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#1.0",
+          "group": "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/items"
+        },
+        {
+          "id": "dynamicRef.json#1.1",
+          "group": "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/items"
+        },
+        {
+          "id": "dynamicRef.json#3.0",
+          "group": "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'list': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#3.1",
+          "group": "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'list': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#5.0",
+          "group": "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'intermediate-scope': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#5.1",
+          "group": "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'intermediate-scope': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#7.0",
+          "group": "An $anchor with the same name as a $dynamicAnchor is not used for dynamic scope resolution (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'list': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#9.0",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/if/$defs/thingy"
+        },
+        {
+          "id": "dynamicRef.json#9.1",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/if/$defs/thingy"
+        },
+        {
+          "id": "dynamicRef.json#9.2",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/if/$defs/thingy"
+        },
+        {
+          "id": "dynamicRef.json#11.0",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #"
+        },
+        {
+          "id": "dynamicRef.json#11.1",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #"
+        },
+        {
+          "id": "dynamicRef.json#13.0",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#13.1",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#13.2",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#15.0",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#15.1",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#15.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#17.0",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/allOf/0/$defs/elements"
+        },
+        {
+          "id": "dynamicRef.json#17.1",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/allOf/0/$defs/elements"
+        },
+        {
+          "id": "dynamicRef.json#17.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/allOf/0/$defs/elements"
+        },
+        {
+          "id": "dynamicRef.json#19.0",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/detached-dynamicref.json#/$defs/foo': only local JSON Pointers (# or #/...) are supported"
+        }
+      ]
+    },
+    {
+      "runner": "ajv_2020",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 1142,
+      "fail": 39,
+      "unsupported_fail_closed": 81,
+      "crash": 0,
+      "overall_pass_pct": 90.49,
+      "supported_accuracy_pct": 96.7,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 24,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 6,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 73,
+          "fail": 3,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 29,
+          "fail": 1,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 13,
+          "fail": 12,
+          "unsupported": 23,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 53,
+          "fail": 0,
+          "unsupported": 6,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 44,
+          "fail": 0,
+          "unsupported": 22,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 29,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 29,
+          "fail": 1,
+          "unsupported": 0,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 23,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 39,
+          "fail": 0,
+          "unsupported": 13,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 15,
+          "fail": 5,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 65,
+          "fail": 13,
+          "unsupported": 2,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 128,
+          "fail": 4,
+          "unsupported": 2,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 7,
+          "total": 7
+        }
+      },
+      "sample_fails": [
+        {
+          "id": "contains.json#5.0",
+          "group": "prefixItems + contains",
+          "desc": "empty array",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "contains.json#5.1",
+          "group": "prefixItems + contains",
+          "desc": "shorter than the tuple, no matching item",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "contains.json#7.0",
+          "group": "contains evaluates nested arrays independently",
+          "desc": "matching array followed by an empty array",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dependentRequired.json#12.3",
+          "group": "dependencies with an empty string property name",
+          "desc": "empty name dependent missing",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dynamicRef.json#1.0",
+          "group": "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#3.0",
+          "group": "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#5.0",
+          "group": "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#7.0",
+          "group": "An $anchor with the same name as a $dynamicAnchor is not used for dynamic scope resolution (2020)",
+          "desc": "Any array is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#21.0",
+          "group": "$dynamicRef skips over intermediate resources - direct reference (2020)",
+          "desc": "integer property passes",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#24.0",
+          "group": "A $dynamicRef to an $anchor in the same schema resource behaves like a normal $ref to an $anchor",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#27.1",
+          "group": "A $dynamicRef without anchor in fragment behaves identical to $ref",
+          "desc": "An array of numbers is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#28.0",
+          "group": "A $dynamicRef without a matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor",
+          "desc": "Any array is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#29.0",
+          "group": "A $dynamicRef with a non-matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor",
+          "desc": "Any array is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#32.1",
+          "group": "multiple dynamic paths to the $dynamicRef keyword (2020)",
+          "desc": "number list with string values",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dynamicRef.json#32.2",
+          "group": "multiple dynamic paths to the $dynamicRef keyword (2020)",
+          "desc": "string list with number values",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dynamicRef.json#33.1",
+          "group": "$dynamicRef points to a boolean schema",
+          "desc": "follow $dynamicRef to a false schema",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "properties.json#5.2",
+          "group": "properties whose names are Javascript object property names",
+          "desc": "none of the properties mentioned",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "required.json#6.2",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "none of the properties mentioned",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#6.3",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "__proto__ present",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#6.4",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "toString present",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#6.5",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "constructor present",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#7.1",
+          "group": "required with an empty string property name",
+          "desc": "property absent",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#14.1",
+          "group": "unevaluatedItems with nested items",
+          "desc": "with no additional items",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedItems.json#14.2",
+          "group": "unevaluatedItems with nested items",
+          "desc": "with invalid additional item",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#27.0",
+          "group": "unevaluatedItems with nested unevaluatedItems in then",
+          "desc": "when if matches, then evaluates every item",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedItems.json#27.1",
+          "group": "unevaluatedItems with nested unevaluatedItems in then",
+          "desc": "when if doesn't match, the items are unevaluated",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#28.1",
+          "group": "unevaluatedItems with nested unevaluatedItems in else",
+          "desc": "when if matches, the items are unevaluated",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#41.2",
+          "group": "unevaluatedItems depends on adjacent contains",
+          "desc": "contains passes, second item is not evaluated",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#42.1",
+          "group": "unevaluatedItems depends on multiple nested contains",
+          "desc": "7 not evaluated, fails unevaluatedItems",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.4",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only b's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.5",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only c's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.6",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only b's and c's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.7",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only a's and c's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#44.3",
+          "group": "unevaluatedItems with minContains = 0",
+          "desc": "all items evaluated by contains",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedItems.json#47.0",
+          "group": "unevaluatedItems can see annotations from if without then and else (prefixItems)",
+          "desc": "valid in case if is evaluated",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedProperties.json#15.0",
+          "group": "unevaluatedProperties with if/then/else, then not defined",
+          "desc": "when if is true and has no unevaluated properties",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedProperties.json#15.3",
+          "group": "unevaluatedProperties with if/then/else, then not defined",
+          "desc": "when if is false and has unevaluated properties",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedProperties.json#17.1",
+          "group": "unevaluatedProperties with $ref and if/then, then not taken",
+          "desc": "when if is false, size is still evaluated by $ref",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedProperties.json#42.0",
+          "group": "unevaluatedProperties can see annotations from if without then and else",
+          "desc": "valid in case if is evaluated",
+          "detail": "expected=true actual=false"
+        }
+      ],
+      "sample_unsupported": [
+        {
+          "id": "anchor.json#6.0",
+          "group": "anchor within remote ref",
+          "detail": "can't resolve reference http://localhost:1234/locationIndependentIdentifier.json#foo from id #"
+        },
+        {
+          "id": "anchor.json#6.1",
+          "group": "anchor within remote ref",
+          "detail": "can't resolve reference http://localhost:1234/locationIndependentIdentifier.json#foo from id #"
+        },
+        {
+          "id": "anchor.json#7.0",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "can't resolve reference http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger from id #"
+        },
+        {
+          "id": "anchor.json#7.1",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "can't resolve reference http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger from id #"
+        },
+        {
+          "id": "anchor.json#8.0",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "can't resolve reference http://localhost:1234/detached-ref.json#/$defs/foo from id #"
+        },
+        {
+          "id": "anchor.json#8.1",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "can't resolve reference http://localhost:1234/detached-ref.json#/$defs/foo from id #"
+        },
+        {
+          "id": "dynamicRef.json#9.0",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#9.1",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#9.2",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#11.0",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "can't resolve reference tree.json from id http://localhost:1234/strict-tree.json"
+        },
+        {
+          "id": "dynamicRef.json#11.1",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "can't resolve reference tree.json from id http://localhost:1234/strict-tree.json"
+        },
+        {
+          "id": "dynamicRef.json#13.0",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible.json"
+        },
+        {
+          "id": "dynamicRef.json#13.1",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible.json"
+        },
+        {
+          "id": "dynamicRef.json#13.2",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible.json"
+        },
+        {
+          "id": "dynamicRef.json#15.0",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible-allof-defs-first.json"
+        },
+        {
+          "id": "dynamicRef.json#15.1",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible-allof-defs-first.json"
+        },
+        {
+          "id": "dynamicRef.json#15.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible-allof-defs-first.json"
+        },
+        {
+          "id": "dynamicRef.json#17.0",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible-allof-ref-first.json"
+        },
+        {
+          "id": "dynamicRef.json#17.1",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible-allof-ref-first.json"
+        },
+        {
+          "id": "dynamicRef.json#17.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "can't resolve reference extendible-dynamic-ref.json from id http://localhost:1234/strict-extendible-allof-ref-first.json"
+        },
+        {
+          "id": "dynamicRef.json#19.0",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "can't resolve reference http://localhost:1234/detached-dynamicref.json#/$defs/foo from id #"
+        },
+        {
+          "id": "dynamicRef.json#19.1",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "can't resolve reference http://localhost:1234/detached-dynamicref.json#/$defs/foo from id #"
+        },
+        {
+          "id": "dynamicRef.json#23.0",
+          "group": "$dynamicRef avoids the root of each schema, but scopes are still registered (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#23.1",
+          "group": "$dynamicRef avoids the root of each schema, but scopes are still registered (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#30.0",
+          "group": "A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#30.1",
+          "group": "A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#31.0",
+          "group": "A $dynamicRef that initially resolves to a schema without a matching $dynamicAnchor behaves like a normal $ref to $anchor",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#35.0",
+          "group": "$dynamicRef alongside $ref (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#35.1",
+          "group": "$dynamicRef alongside $ref (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "enum.json#15.0",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.1",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.2",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.3",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.4",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.5",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "id.json#0.0",
+          "group": "base URI change",
+          "detail": "can't resolve reference folderInteger.json from id http://localhost:1234/baseUriChange/"
+        },
+        {
+          "id": "id.json#0.1",
+          "group": "base URI change",
+          "detail": "can't resolve reference folderInteger.json from id http://localhost:1234/baseUriChange/"
+        },
+        {
+          "id": "id.json#1.0",
+          "group": "base URI change - change folder",
+          "detail": "can't resolve reference folderInteger.json from id http://localhost:1234/baseUriChangeFolder/"
+        },
+        {
+          "id": "id.json#1.1",
+          "group": "base URI change - change folder",
+          "detail": "can't resolve reference folderInteger.json from id http://localhost:1234/baseUriChangeFolder/"
+        },
+        {
+          "id": "id.json#2.0",
+          "group": "base URI change - change folder in subschema",
+          "detail": "can't resolve reference folderInteger.json from id http://localhost:1234/baseUriChangeFolderInSubschema/"
+        }
+      ]
+    },
+    {
+      "runner": "python_jsonschema_2020",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 1206,
+      "fail": 4,
+      "unsupported_fail_closed": 52,
+      "crash": 0,
+      "overall_pass_pct": 95.56,
+      "supported_accuracy_pct": 99.67,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 24,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 6,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 76,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 33,
+          "fail": 2,
+          "unsupported": 13,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 59,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 52,
+          "fail": 0,
+          "unsupported": 14,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 9,
+          "fail": 0,
+          "unsupported": 3,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 26,
+          "fail": 0,
+          "unsupported": 3,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 23,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 39,
+          "fail": 0,
+          "unsupported": 13,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 20,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 134,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 5,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 7
+        }
+      },
+      "sample_fails": [
+        {
+          "id": "dynamicRef.json#26.0",
+          "group": "A $ref to a $dynamicAnchor ignores a $dynamicAnchor of the same name in the dynamic scope",
+          "desc": "A string is valid",
+          "detail": "expected=True actual=False"
+        },
+        {
+          "id": "dynamicRef.json#26.1",
+          "group": "A $ref to a $dynamicAnchor ignores a $dynamicAnchor of the same name in the dynamic scope",
+          "desc": "Null is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "vocabulary.json#3.2",
+          "group": "schema that uses custom metaschema with no validation vocabulary",
+          "desc": "no validation: invalid number, but it still validates",
+          "detail": "expected=True actual=False"
+        },
+        {
+          "id": "vocabulary.json#5.1",
+          "group": "$schema after $defs still applies to $defs",
+          "desc": "no validation: invalid number, but it still validates",
+          "detail": "expected=True actual=False"
+        }
+      ],
+      "sample_unsupported": [
+        {
+          "id": "anchor.json#6.0",
+          "group": "anchor within remote ref",
+          "detail": "Unresolvable: http://localhost:1234/locationIndependentIdentifier.json#foo"
+        },
+        {
+          "id": "anchor.json#6.1",
+          "group": "anchor within remote ref",
+          "detail": "Unresolvable: http://localhost:1234/locationIndependentIdentifier.json#foo"
+        },
+        {
+          "id": "anchor.json#7.0",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "Unresolvable: http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger"
+        },
+        {
+          "id": "anchor.json#7.1",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "Unresolvable: http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger"
+        },
+        {
+          "id": "anchor.json#8.0",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "Unresolvable: http://localhost:1234/detached-ref.json#/$defs/foo"
+        },
+        {
+          "id": "anchor.json#8.1",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "Unresolvable: http://localhost:1234/detached-ref.json#/$defs/foo"
+        },
+        {
+          "id": "dynamicRef.json#11.0",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "Unresolvable: tree.json"
+        },
+        {
+          "id": "dynamicRef.json#11.1",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "Unresolvable: tree.json"
+        },
+        {
+          "id": "dynamicRef.json#13.0",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#13.1",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#13.2",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#15.0",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#15.1",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#15.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#17.0",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#17.1",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#17.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "detail": "Unresolvable: extendible-dynamic-ref.json"
+        },
+        {
+          "id": "dynamicRef.json#19.0",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "Unresolvable: http://localhost:1234/detached-dynamicref.json#/$defs/foo"
+        },
+        {
+          "id": "dynamicRef.json#19.1",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "Unresolvable: http://localhost:1234/detached-dynamicref.json#/$defs/foo"
+        },
+        {
+          "id": "id.json#0.0",
+          "group": "base URI change",
+          "detail": "Unresolvable: folderInteger.json"
+        },
+        {
+          "id": "id.json#0.1",
+          "group": "base URI change",
+          "detail": "Unresolvable: folderInteger.json"
+        },
+        {
+          "id": "id.json#1.0",
+          "group": "base URI change - change folder",
+          "detail": "Unresolvable: folderInteger.json"
+        },
+        {
+          "id": "id.json#1.1",
+          "group": "base URI change - change folder",
+          "detail": "Unresolvable: folderInteger.json"
+        },
+        {
+          "id": "id.json#2.0",
+          "group": "base URI change - change folder in subschema",
+          "detail": "Unresolvable: folderInteger.json"
+        },
+        {
+          "id": "id.json#2.1",
+          "group": "base URI change - change folder in subschema",
+          "detail": "Unresolvable: folderInteger.json"
+        },
+        {
+          "id": "id.json#21.0",
+          "group": "retrieved nested refs resolve relative to their URI not $id",
+          "detail": "Unresolvable: nested/foo-ref-string.json"
+        },
+        {
+          "id": "id.json#21.1",
+          "group": "retrieved nested refs resolve relative to their URI not $id",
+          "detail": "Unresolvable: nested/foo-ref-string.json"
+        },
+        {
+          "id": "id.json#22.0",
+          "group": "remote HTTP ref with different $id",
+          "detail": "Unresolvable: http://localhost:1234/different-id-ref-string.json"
+        },
+        {
+          "id": "id.json#22.1",
+          "group": "remote HTTP ref with different $id",
+          "detail": "Unresolvable: http://localhost:1234/different-id-ref-string.json"
+        },
+        {
+          "id": "id.json#23.0",
+          "group": "remote HTTP ref with different URN $id",
+          "detail": "Unresolvable: http://localhost:1234/urn-ref-string.json"
+        },
+        {
+          "id": "id.json#23.1",
+          "group": "remote HTTP ref with different URN $id",
+          "detail": "Unresolvable: http://localhost:1234/urn-ref-string.json"
+        },
+        {
+          "id": "id.json#24.0",
+          "group": "remote HTTP ref with nested absolute ref",
+          "detail": "Unresolvable: http://localhost:1234/nested-absolute-ref-to-string.json"
+        },
+        {
+          "id": "id.json#24.1",
+          "group": "remote HTTP ref with nested absolute ref",
+          "detail": "Unresolvable: http://localhost:1234/nested-absolute-ref-to-string.json"
+        },
+        {
+          "id": "pattern.json#2.0",
+          "group": "pattern with Unicode property escape requires unicode mode",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "pattern.json#2.1",
+          "group": "pattern with Unicode property escape requires unicode mode",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "pattern.json#2.2",
+          "group": "pattern with Unicode property escape requires unicode mode",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "patternProperties.json#5.0",
+          "group": "patternProperties with Unicode property escape",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "patternProperties.json#5.1",
+          "group": "patternProperties with Unicode property escape",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "patternProperties.json#5.2",
+          "group": "patternProperties with Unicode property escape",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "ref.json#11.0",
+          "group": "Recursive references between schemas",
+          "detail": "Unresolvable: http://localhost:1234/tree"
+        }
+      ]
+    }
+  ]
+}

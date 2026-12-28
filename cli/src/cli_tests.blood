@@ -245,3 +245,27 @@ test "cli --session multi-line and oversized line recovery" {
     assert lines[5u64].contains("\"ok\":true")
     assert lines[5u64].contains("\"id\":4")
 }
+
+test "cli session register-schema cache hit miss and invalid" {
+    let sess = "{\"op\":\"register-schema\",\"id\":\"r1\",\"schema_id\":\"order\",\"schema\":{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"integer\"}},\"unevaluatedProperties\":false}}\n{\"op\":\"validate-schema\",\"id\":\"v1\",\"schema_id\":\"order\",\"instance\":{\"id\":7}}\n{\"op\":\"validate-schema\",\"id\":\"v2\",\"schema_id\":\"order\",\"instance\":{\"id\":7,\"extra\":true}}\n{\"op\":\"validate-schema\",\"id\":\"v3\",\"schema_id\":\"missing\",\"instance\":{\"id\":7}}\n"
+    let (code, out, err) = provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.TestControl.push_arg("--session")
+        std.sys.Stdio.CaptureControl.feed_text(sess)
+        let c = run_cli(std.os.args())
+        let o = std.sys.Stdio.CaptureControl.stdout_text()?
+        let e = std.sys.Stdio.CaptureControl.stderr_text()?
+        (c, move o, move e)
+    }
+    assert code == 0u8
+    assert err.len() == 0u64
+    let lines = out.lines()
+    assert lines.len() == 4u64
+    assert lines[0u64].contains("\"registered\":true")
+    assert lines[0u64].contains("\"cached_count\":1")
+    assert lines[1u64].contains("\"ok\":true")
+    assert lines[1u64].contains("\"valid\":true")
+    assert lines[2u64].contains("\"exit_code\":1")
+    assert lines[2u64].contains("\"valid\":false")
+    assert lines[3u64].contains("\"exit_code\":2")
+    assert lines[3u64].contains("unknown schema_id")
+}

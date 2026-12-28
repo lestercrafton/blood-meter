@@ -1,0 +1,470 @@
+{
+  "suite_sha": "5010d028b8ad1ae1cce4ee85e495730cd38f374a",
+  "core_total": 1262,
+  "format_total": 955,
+  "summaries": [
+    {
+      "runner": "blood_meter_v020",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 1020,
+      "fail": 2,
+      "unsupported_fail_closed": 240,
+      "crash": 0,
+      "overall_pass_pct": 80.82,
+      "supported_accuracy_pct": 99.8,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 8,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 18,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 76,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 48,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 53,
+          "fail": 0,
+          "unsupported": 6,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 54,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 12,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 29,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 8,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 20,
+          "fail": 0,
+          "unsupported": 3,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 31,
+          "fail": 0,
+          "unsupported": 21,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 20,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 78,
+          "fail": 0,
+          "unsupported": 2,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 103,
+          "fail": 0,
+          "unsupported": 31,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 5,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 7
+        }
+      },
+      "sample_fails": [
+        {
+          "id": "vocabulary.json#3.2",
+          "group": "schema that uses custom metaschema with no validation vocabulary",
+          "desc": "no validation: invalid number, but it still validates",
+          "detail": "number is less than minimum"
+        },
+        {
+          "id": "vocabulary.json#5.1",
+          "group": "$schema after $defs still applies to $defs",
+          "desc": "no validation: invalid number, but it still validates",
+          "detail": "number is less than minimum"
+        }
+      ],
+      "sample_unsupported": [
+        {
+          "id": "additionalProperties.json#0.0",
+          "group": "additionalProperties being false does not allow other properties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#0.1",
+          "group": "additionalProperties being false does not allow other properties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#0.2",
+          "group": "additionalProperties being false does not allow other properties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#0.3",
+          "group": "additionalProperties being false does not allow other properties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#0.4",
+          "group": "additionalProperties being false does not allow other properties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#0.5",
+          "group": "additionalProperties being false does not allow other properties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#1.0",
+          "group": "non-ASCII pattern with additionalProperties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "additionalProperties.json#1.1",
+          "group": "non-ASCII pattern with additionalProperties",
+          "detail": "schema error: unsupported regex keyword at # (fail-closed: no regex engine in pure core)"
+        },
+        {
+          "id": "anchor.json#0.0",
+          "group": "Location-independent identifier",
+          "detail": "schema error: unsupported or invalid $ref '#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#0.1",
+          "group": "Location-independent identifier",
+          "detail": "schema error: unsupported or invalid $ref '#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#1.0",
+          "group": "Location-independent identifier with absolute URI",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/bar#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#1.1",
+          "group": "Location-independent identifier with absolute URI",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/bar#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#2.0",
+          "group": "Location-independent identifier with base URI change in subschema",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/nested.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#2.1",
+          "group": "Location-independent identifier with base URI change in subschema",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/nested.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#3.0",
+          "group": "same $anchor with different base uri",
+          "detail": "schema error: unsupported or invalid $ref 'child1#my_anchor': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#3.1",
+          "group": "same $anchor with different base uri",
+          "detail": "schema error: unsupported or invalid $ref 'child1#my_anchor': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#4.0",
+          "group": "Reference an anchor with a non-relative URI",
+          "detail": "schema error: unsupported or invalid $ref 'https://example.com/schema-with-anchor#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#4.1",
+          "group": "Reference an anchor with a non-relative URI",
+          "detail": "schema error: unsupported or invalid $ref 'https://example.com/schema-with-anchor#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#5.0",
+          "group": "URN base URI with URN and anchor ref",
+          "detail": "schema error: unsupported or invalid $ref 'urn:uuid:deadbeef-1234-ff00-00ff-4321feebdaed#something': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#5.1",
+          "group": "URN base URI with URN and anchor ref",
+          "detail": "schema error: unsupported or invalid $ref 'urn:uuid:deadbeef-1234-ff00-00ff-4321feebdaed#something': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#6.0",
+          "group": "anchor within remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#6.1",
+          "group": "anchor within remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#7.0",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger': only local JSON Pointers (# or #/...) "
+        },
+        {
+          "id": "anchor.json#7.1",
+          "group": "Location-independent identifier in remote ref",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/locationIndependentIdentifier.json#/$defs/refToInteger': only local JSON Pointers (# or #/...) "
+        },
+        {
+          "id": "anchor.json#8.0",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/detached-ref.json#/$defs/foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "anchor.json#8.1",
+          "group": "$ref to $ref finds detached $anchor",
+          "detail": "schema error: unsupported or invalid $ref 'http://localhost:1234/detached-ref.json#/$defs/foo': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#1.0",
+          "group": "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/items"
+        },
+        {
+          "id": "dynamicRef.json#1.1",
+          "group": "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/items"
+        },
+        {
+          "id": "dynamicRef.json#3.0",
+          "group": "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'list': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#3.1",
+          "group": "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'list': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#5.0",
+          "group": "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'intermediate-scope': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#5.1",
+          "group": "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'intermediate-scope': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#7.0",
+          "group": "An $anchor with the same name as a $dynamicAnchor is not used for dynamic scope resolution (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'list': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#9.0",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/if/$defs/thingy"
+        },
+        {
+          "id": "dynamicRef.json#9.1",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/if/$defs/thingy"
+        },
+        {
+          "id": "dynamicRef.json#9.2",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #/if/$defs/thingy"
+        },
+        {
+          "id": "dynamicRef.json#11.0",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #"
+        },
+        {
+          "id": "dynamicRef.json#11.1",
+          "group": "strict-tree schema, guards against misspelled properties (2020)",
+          "detail": "schema error: unsupported Draft 2020-12 dynamic reference keyword at #"
+        },
+        {
+          "id": "dynamicRef.json#13.0",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        },
+        {
+          "id": "dynamicRef.json#13.1",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "detail": "schema error: unsupported or invalid $ref 'extendible-dynamic-ref.json': only local JSON Pointers (# or #/...) are supported"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+arm,unsafe_retries,circuit_violations,missed_safe_retries,total_cases
+blood_meter,0,0,0,1000
+naive_always_retry,400,100,0,1000
+naive_status_only_retry,400,100,0,1000
