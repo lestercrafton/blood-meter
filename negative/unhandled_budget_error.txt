@@ -1,0 +1,5 @@
+namespace neg
+
+pub fn unhandled_budget(raw: [u8]) -> core.BudgetSimReport {
+    core.eval_budget_bytes(raw)
+}

@@ -1,0 +1,389 @@
+namespace core
+
+pub fn default_pricing_table() -> Vec<ModelPrice> {
+    let t: Vec<ModelPrice> = Vec.with_capacity(6u64)
+    t.push(ModelPrice {
+        model: "claude-sonnet-4-6",
+        input_per_1m_micro_usd: 3000000u64,
+        output_per_1m_micro_usd: 15000000u64,
+        cached_input_per_1m_micro_usd: 300000u64,
+    })
+    t.push(ModelPrice {
+        model: "claude-opus-4-6",
+        input_per_1m_micro_usd: 15000000u64,
+        output_per_1m_micro_usd: 75000000u64,
+        cached_input_per_1m_micro_usd: 1500000u64,
+    })
+    t.push(ModelPrice {
+        model: "claude-haiku-4-5",
+        input_per_1m_micro_usd: 800000u64,
+        output_per_1m_micro_usd: 4000000u64,
+        cached_input_per_1m_micro_usd: 800000u64,
+    })
+    t.push(ModelPrice {
+        model: "gpt-4o",
+        input_per_1m_micro_usd: 2500000u64,
+        output_per_1m_micro_usd: 10000000u64,
+        cached_input_per_1m_micro_usd: 1250000u64,
+    })
+    t.push(ModelPrice {
+        model: "gpt-4o-mini",
+        input_per_1m_micro_usd: 150000u64,
+        output_per_1m_micro_usd: 600000u64,
+        cached_input_per_1m_micro_usd: 75000u64,
+    })
+    t.push(ModelPrice {
+        model: "dispatch-meter-v1",
+        input_per_1m_micro_usd: 500000u64,
+        output_per_1m_micro_usd: 2000000u64,
+        cached_input_per_1m_micro_usd: 100000u64,
+    })
+    t
+}
+
+pub fn resolve_model_price(model: str, custom_pricing: Vec<ModelPrice>) -> ModelPrice fails { MeterError } {
+    for p in custom_pricing {
+        if p.model == model {
+            return p.clone()
+        }
+    }
+    if model == "claude-sonnet-4-6" {
+        return ModelPrice { model: "claude-sonnet-4-6", input_per_1m_micro_usd: 3000000u64, output_per_1m_micro_usd: 15000000u64, cached_input_per_1m_micro_usd: 300000u64 }
+    } else if model == "claude-opus-4-6" {
+        return ModelPrice { model: "claude-opus-4-6", input_per_1m_micro_usd: 15000000u64, output_per_1m_micro_usd: 75000000u64, cached_input_per_1m_micro_usd: 1500000u64 }
+    } else if model == "claude-haiku-4-5" {
+        return ModelPrice { model: "claude-haiku-4-5", input_per_1m_micro_usd: 800000u64, output_per_1m_micro_usd: 4000000u64, cached_input_per_1m_micro_usd: 80000u64 }
+    } else if model == "gpt-4o" {
+        return ModelPrice { model: "gpt-4o", input_per_1m_micro_usd: 2500000u64, output_per_1m_micro_usd: 10000000u64, cached_input_per_1m_micro_usd: 1250000u64 }
+    } else if model == "gpt-4o-mini" {
+        return ModelPrice { model: "gpt-4o-mini", input_per_1m_micro_usd: 150000u64, output_per_1m_micro_usd: 600000u64, cached_input_per_1m_micro_usd: 75000u64 }
+    } else if model == "dispatch-meter-v1" {
+        return ModelPrice { model: "dispatch-meter-v1", input_per_1m_micro_usd: 500000u64, output_per_1m_micro_usd: 2000000u64, cached_input_per_1m_micro_usd: 100000u64 }
+    }
+    fail .UnknownModel { model: model.clone() }
+}
+
+pub fn ceil_div_1m(tokens: u64, rate_per_1m: u64) -> u64 fails { MeterError } {
+    if tokens == 0u64 || rate_per_1m == 0u64 {
+        return 0u64
+    }
+    let w = std.u64.mul_wide(tokens, rate_per_1m)
+    let added = std.u64.carrying_add(w.lo, 999999u64, false)
+    let hi = if added.1 {
+        try { std.u64.checked_add(w.hi, 1u64)? } catch {
+            std.Overflow { .. } => fail .Overflow { detail: "wide product overflow in ceil_div_1m" },
+        }
+    } else {
+        w.hi
+    }
+    let wide = std.u64.Wide { hi, lo: added.0 }
+    let qr = try { std.u64.div_rem_wide(wide, MICRO_USD_PER_USD)? } catch {
+        std.DivByZero { .. } => fail .Overflow { detail: "division by zero in ceil_div_1m" },
+        std.Overflow { .. } => fail .Overflow { detail: "quotient exceeds u64.MAX in ceil_div_1m" },
+    }
+    qr.0
+}
+
+pub fn compute_cost_micro_usd(
+    model: str,
+    input_tokens: u64,
+    output_tokens: u64,
+    cached_tokens: u64,
+    pricing: Vec<ModelPrice>,
+) -> u64 fails { MeterError } {
+    let p = resolve_model_price(model, pricing)?
+    let c_in = ceil_div_1m(input_tokens, p.input_per_1m_micro_usd)?
+    let c_out = ceil_div_1m(output_tokens, p.output_per_1m_micro_usd)?
+    let c_cached = ceil_div_1m(cached_tokens, p.cached_input_per_1m_micro_usd)?
+    let s1 = try { std.u64.checked_add(c_in, c_out)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "cost sum overflow (input + output)" },
+    }
+    try { std.u64.checked_add(s1, c_cached)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "cost sum overflow (+ cached)" },
+    }
+}
+
+pub fn charge_direct(
+    mut ledger: BudgetLedger,
+    model: str,
+    input_tokens: u64,
+    output_tokens: u64,
+    cached_tokens: u64,
+    pricing: Vec<ModelPrice>,
+    actual_micro_usd_override: Option<u64>,
+) -> SettlementReceipt fails { MeterError } {
+    apply_direct_charge(mut ledger, model, input_tokens, output_tokens, cached_tokens, pricing, actual_micro_usd_override)?
+}
+
+fn find_active_ticket(keys: Vec<str>, target: str) -> Option<u64> {
+    let i: u64 = 0u64
+    let n = keys.len()
+    while i < n {
+        if keys[i] == target {
+            return .Some(i)
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+pub fn simulate_budget_ops(req: BudgetSimRequest) -> BudgetSimReport fails { MeterError } {
+    for p in req.pricing {
+        if p.model.is_empty() {
+            fail .ValidationFailed { detail: "pricing entry model cannot be empty" }
+        }
+    }
+    let ledger = new_ledger(1u64, req.cap_micro_usd, req.max_steps)
+    let slots: Vec<BudgetTicket> = std.Vec.new_linear()
+    let keys: Vec<str> = Vec.new()
+    let op_results: Vec<BudgetOpResult> = Vec.with_capacity(req.ops.len())
+    let allowed = true
+    let denied_reason: Option<str> = .None
+
+    let replay_res = try {
+        let idx: u64 = 0u64
+        for op_entry in req.ops {
+            if op_entry.op == "reserve" {
+                let tkey = match op_entry.ticket_key {
+                    .Some(k) if !k.is_empty() => k.clone(),
+                    _ => fail .ValidationFailed { detail: "reserve op requires non-empty ticket_key" },
+                }
+                let mdl = match op_entry.model {
+                    .Some(m) if !m.is_empty() => m.clone(),
+                    _ => fail .ValidationFailed { detail: "reserve op requires non-empty model" },
+                }
+                let max_in = op_entry.max_input_tokens ?? 0u64
+                let max_out = op_entry.max_output_tokens ?? 0u64
+                let max_cached = op_entry.max_cached_tokens ?? 0u64
+
+                if find_active_ticket(keys, tkey).is_some() {
+                    let msg = "duplicate active ticket_key '${tkey}'"
+                    allowed = false
+                    if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                    op_results.push(BudgetOpResult {
+                        index: idx,
+                        op: "reserve",
+                        ticket_key: .Some(tkey),
+                        ok: false,
+                        micro_usd: 0u64,
+                        detail: msg,
+                    })
+                } else {
+                    let r = try {
+                        let t = reserve_budget(mut ledger, mdl, max_in, max_out, max_cached, req.pricing)?
+                        let est = t.reserved_micro_usd()
+                        keys.push(tkey.clone())
+                        slots.push_linear(move t)
+                        op_results.push(BudgetOpResult {
+                            index: idx,
+                            op: "reserve",
+                            ticket_key: .Some(tkey),
+                            ok: true,
+                            micro_usd: est,
+                            detail: "reserved",
+                        })
+                    } catch {
+                        MeterError.BudgetExceeded { detail } => {
+                            allowed = false
+                            let msg = "budget exceeded: ${detail}"
+                            if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                            op_results.push(BudgetOpResult { index: idx, op: "reserve", ticket_key: .Some(tkey), ok: false, micro_usd: 0u64, detail: msg })
+                        },
+                        MeterError.StepCapExceeded { detail } => {
+                            allowed = false
+                            let msg = "step cap exceeded: ${detail}"
+                            if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                            op_results.push(BudgetOpResult { index: idx, op: "reserve", ticket_key: .Some(tkey), ok: false, micro_usd: 0u64, detail: msg })
+                        },
+                        e => fail e,
+                    }
+                    let _ = r
+                }
+            } else if op_entry.op == "settle" {
+                let tkey = match op_entry.ticket_key {
+                    .Some(k) if !k.is_empty() => k.clone(),
+                    _ => fail .ValidationFailed { detail: "settle op requires non-empty ticket_key" },
+                }
+                let in_tok = op_entry.input_tokens ?? 0u64
+                let out_tok = op_entry.output_tokens ?? 0u64
+                let cached_tok = op_entry.cached_tokens ?? 0u64
+                match find_active_ticket(keys, tkey) {
+                    .None => {
+                        let msg = "missing or already consumed ticket_key '${tkey}'"
+                        allowed = false
+                        if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                        op_results.push(BudgetOpResult { index: idx, op: "settle", ticket_key: .Some(tkey), ok: false, micro_usd: 0u64, detail: msg })
+                    },
+                    .Some(slot_idx) => {
+                        let _ = try { keys.swap_remove(slot_idx)? } catch {
+                            std.NotFound { .. } => fail .InvalidTicket { detail: "missing key slot for '${tkey}'" },
+                        }
+                        let t = try { slots.swap_remove(slot_idx)? } catch {
+                            std.NotFound { .. } => fail .InvalidTicket { detail: "missing slot for '${tkey}'" },
+                        }
+                        try {
+                            let rec = settle_ticket(mut ledger, move t, in_tok, out_tok, cached_tok, req.pricing, op_entry.actual_micro_usd_override)?
+                            op_results.push(BudgetOpResult {
+                                index: idx,
+                                op: "settle",
+                                ticket_key: .Some(tkey),
+                                ok: true,
+                                micro_usd: rec.settled_micro_usd,
+                                detail: "settled",
+                            })
+                        } catch {
+                            MeterError.BudgetExceeded { detail } => {
+                                allowed = false
+                                let msg = "budget exceeded: ${detail}"
+                                if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                                op_results.push(BudgetOpResult { index: idx, op: "settle", ticket_key: .Some(tkey), ok: false, micro_usd: 0u64, detail: msg })
+                            },
+                            MeterError.StepCapExceeded { detail } => {
+                                allowed = false
+                                let msg = "step cap exceeded: ${detail}"
+                                if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                                op_results.push(BudgetOpResult { index: idx, op: "settle", ticket_key: .Some(tkey), ok: false, micro_usd: 0u64, detail: msg })
+                            },
+                            e => fail e,
+                        }
+                    },
+                }
+            } else if op_entry.op == "release" {
+                let tkey = match op_entry.ticket_key {
+                    .Some(k) if !k.is_empty() => k.clone(),
+                    _ => fail .ValidationFailed { detail: "release op requires non-empty ticket_key" },
+                }
+                match find_active_ticket(keys, tkey) {
+                    .None => {
+                        let msg = "missing or already consumed ticket_key '${tkey}'"
+                        allowed = false
+                        if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                        op_results.push(BudgetOpResult { index: idx, op: "release", ticket_key: .Some(tkey), ok: false, micro_usd: 0u64, detail: msg })
+                    },
+                    .Some(slot_idx) => {
+                        let _ = try { keys.swap_remove(slot_idx)? } catch {
+                            std.NotFound { .. } => fail .InvalidTicket { detail: "missing key slot for '${tkey}'" },
+                        }
+                        let t = try { slots.swap_remove(slot_idx)? } catch {
+                            std.NotFound { .. } => fail .InvalidTicket { detail: "missing slot for '${tkey}'" },
+                        }
+                        let rec = release_ticket(mut ledger, move t)?
+                        op_results.push(BudgetOpResult {
+                            index: idx,
+                            op: "release",
+                            ticket_key: .Some(tkey),
+                            ok: true,
+                            micro_usd: rec.released_micro_usd,
+                            detail: "released",
+                        })
+                    },
+                }
+            } else if op_entry.op == "charge_direct" {
+                let mdl = match op_entry.model {
+                    .Some(m) if !m.is_empty() => m.clone(),
+                    _ => fail .ValidationFailed { detail: "charge_direct op requires non-empty model" },
+                }
+                let in_tok = op_entry.input_tokens ?? 0u64
+                let out_tok = op_entry.output_tokens ?? 0u64
+                let cached_tok = op_entry.cached_tokens ?? 0u64
+                try {
+                    let rec = charge_direct(mut ledger, mdl, in_tok, out_tok, cached_tok, req.pricing, op_entry.actual_micro_usd_override)?
+                    op_results.push(BudgetOpResult {
+                        index: idx,
+                        op: "charge_direct",
+                        ticket_key: .None,
+                        ok: true,
+                        micro_usd: rec.settled_micro_usd,
+                        detail: "charged",
+                    })
+                } catch {
+                    MeterError.BudgetExceeded { detail } => {
+                        allowed = false
+                        let msg = "budget exceeded: ${detail}"
+                        if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                        op_results.push(BudgetOpResult { index: idx, op: "charge_direct", ticket_key: .None, ok: false, micro_usd: 0u64, detail: msg })
+                    },
+                    MeterError.StepCapExceeded { detail } => {
+                        allowed = false
+                        let msg = "step cap exceeded: ${detail}"
+                        if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                        op_results.push(BudgetOpResult { index: idx, op: "charge_direct", ticket_key: .None, ok: false, micro_usd: 0u64, detail: msg })
+                    },
+                    e => fail e,
+                }
+            } else {
+                let msg = "unknown budget op '${op_entry.op}'"
+                allowed = false
+                if denied_reason.is_none() { denied_reason = .Some(msg.clone()) }
+                op_results.push(BudgetOpResult {
+                    index: idx,
+                    op: op_entry.op.clone(),
+                    ticket_key: op_entry.ticket_key.clone(),
+                    ok: false,
+                    micro_usd: 0u64,
+                    detail: msg,
+                })
+            }
+            idx = idx + 1u64
+        }
+    }
+
+    let unsettled_count: u64 = 0u64
+    std.Vec.drain_with(move slots) { move t =>
+        unsettled_count = unsettled_count + 1u64
+        let _ = try { release_ticket(mut ledger, move t)? } catch {
+            MeterError.InvalidTicket { detail } => {
+                allowed = false
+                if denied_reason.is_none() { denied_reason = .Some("release failed: ${detail}") }
+                ReleaseReceipt { ticket_id: 0u64, ledger_id: 0u64, model: "", released_micro_usd: 0u64, released_steps: 0u64 }
+            },
+            MeterError.Overflow { detail } => {
+                allowed = false
+                if denied_reason.is_none() { denied_reason = .Some("release overflow: ${detail}") }
+                ReleaseReceipt { ticket_id: 0u64, ledger_id: 0u64, model: "", released_micro_usd: 0u64, released_steps: 0u64 }
+            },
+            MeterError.InvalidJson { detail, .. } | MeterError.ValidationFailed { detail } | MeterError.BudgetExceeded { detail } | MeterError.StepCapExceeded { detail } | MeterError.SchemaError { detail } => {
+                allowed = false
+                if denied_reason.is_none() { denied_reason = .Some(detail) }
+                ReleaseReceipt { ticket_id: 0u64, ledger_id: 0u64, model: "", released_micro_usd: 0u64, released_steps: 0u64 }
+            },
+            MeterError.UnknownModel { model } => {
+                allowed = false
+                if denied_reason.is_none() { denied_reason = .Some("unknown model: ${model}") }
+                ReleaseReceipt { ticket_id: 0u64, ledger_id: 0u64, model: "", released_micro_usd: 0u64, released_steps: 0u64 }
+            },
+        }
+    }
+
+    match replay_res {
+        .Err(e) => fail e,
+        .Ok(_) => {},
+    }
+
+    if unsettled_count > 0u64 && !req.auto_release_open {
+        allowed = false
+        if denied_reason.is_none() {
+            denied_reason = .Some("unsettled budget tickets remain at end of simulation")
+        }
+    }
+
+    BudgetSimReport {
+        version: SCHEMA_VERSION,
+        allowed,
+        cap_micro_usd: ledger.cap_micro_usd(),
+        reserved_micro_usd: ledger.reserved_micro_usd(),
+        spent_micro_usd: ledger.spent_micro_usd(),
+        remaining_micro_usd: ledger.remaining_micro_usd(),
+        max_steps: ledger.max_steps(),
+        reserved_steps: ledger.reserved_steps(),
+        used_steps: ledger.used_steps(),
+        remaining_steps: ledger.remaining_steps(),
+        total_input_tokens: ledger.total_input_tokens(),
+        total_output_tokens: ledger.total_output_tokens(),
+        total_cached_tokens: ledger.total_cached_tokens(),
+        unsettled_tickets: unsettled_count,
+        conservation_ok: ledger.check_conservation(),
+        denied_reason,
+        op_results,
+    }
+}

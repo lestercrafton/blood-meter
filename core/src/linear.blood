@@ -1,0 +1,366 @@
+namespace core
+
+pub linear struct BudgetTicket {
+    priv ticket_id: u64,
+    priv ledger_id: u64,
+    priv model: str,
+    priv reserved_micro_usd: u64,
+    priv step_reserved: u64,
+}
+
+pub fn BudgetTicket.id(t: BudgetTicket) -> u64 {
+    t.ticket_id
+}
+
+pub fn BudgetTicket.ledger_id(t: BudgetTicket) -> u64 {
+    t.ledger_id
+}
+
+pub fn BudgetTicket.model(t: BudgetTicket) -> str {
+    t.model.clone()
+}
+
+pub fn BudgetTicket.reserved_micro_usd(t: BudgetTicket) -> u64 {
+    t.reserved_micro_usd
+}
+
+pub fn BudgetTicket.step_reserved(t: BudgetTicket) -> u64 {
+    t.step_reserved
+}
+
+pub struct BudgetLedger {
+    priv ledger_id: u64,
+    priv cap_micro_usd: u64,
+    priv reserved_micro_usd: u64,
+    priv spent_micro_usd: u64,
+    priv remaining_micro_usd: u64,
+    priv max_steps: u64,
+    priv reserved_steps: u64,
+    priv used_steps: u64,
+    priv remaining_steps: u64,
+    priv next_ticket_id: u64,
+    priv total_input_tokens: u64,
+    priv total_output_tokens: u64,
+    priv total_cached_tokens: u64,
+}
+
+pub fn BudgetLedger.id(l: BudgetLedger) -> u64 {
+    l.ledger_id
+}
+
+pub fn BudgetLedger.cap_micro_usd(l: BudgetLedger) -> u64 {
+    l.cap_micro_usd
+}
+
+pub fn BudgetLedger.reserved_micro_usd(l: BudgetLedger) -> u64 {
+    l.reserved_micro_usd
+}
+
+pub fn BudgetLedger.spent_micro_usd(l: BudgetLedger) -> u64 {
+    l.spent_micro_usd
+}
+
+pub fn BudgetLedger.remaining_micro_usd(l: BudgetLedger) -> u64 {
+    l.remaining_micro_usd
+}
+
+pub fn BudgetLedger.max_steps(l: BudgetLedger) -> u64 {
+    l.max_steps
+}
+
+pub fn BudgetLedger.reserved_steps(l: BudgetLedger) -> u64 {
+    l.reserved_steps
+}
+
+pub fn BudgetLedger.used_steps(l: BudgetLedger) -> u64 {
+    l.used_steps
+}
+
+pub fn BudgetLedger.remaining_steps(l: BudgetLedger) -> u64 {
+    l.remaining_steps
+}
+
+pub fn BudgetLedger.next_ticket_id(l: BudgetLedger) -> u64 {
+    l.next_ticket_id
+}
+
+pub fn BudgetLedger.total_input_tokens(l: BudgetLedger) -> u64 {
+    l.total_input_tokens
+}
+
+pub fn BudgetLedger.total_output_tokens(l: BudgetLedger) -> u64 {
+    l.total_output_tokens
+}
+
+pub fn BudgetLedger.total_cached_tokens(l: BudgetLedger) -> u64 {
+    l.total_cached_tokens
+}
+
+pub fn BudgetLedger.check_conservation(l: BudgetLedger) -> bool {
+    let usd_ok = try {
+        let s1 = std.u64.checked_add(l.reserved_micro_usd, l.spent_micro_usd)?
+        let s2 = std.u64.checked_add(s1, l.remaining_micro_usd)?
+        s2 == l.cap_micro_usd
+    } catch {
+        std.Overflow { .. } => false,
+    }
+    let steps_ok = try {
+        let t1 = std.u64.checked_add(l.reserved_steps, l.used_steps)?
+        let t2 = std.u64.checked_add(t1, l.remaining_steps)?
+        t2 == l.max_steps
+    } catch {
+        std.Overflow { .. } => false,
+    }
+    usd_ok && steps_ok
+}
+
+pub fn new_ledger(ledger_id: u64, cap_micro_usd: u64, max_steps: u64) -> BudgetLedger {
+    BudgetLedger {
+        ledger_id,
+        cap_micro_usd,
+        reserved_micro_usd: 0u64,
+        spent_micro_usd: 0u64,
+        remaining_micro_usd: cap_micro_usd,
+        max_steps,
+        reserved_steps: 0u64,
+        used_steps: 0u64,
+        remaining_steps: max_steps,
+        next_ticket_id: 1u64,
+        total_input_tokens: 0u64,
+        total_output_tokens: 0u64,
+        total_cached_tokens: 0u64,
+    }
+}
+
+pub fn reserve_budget(
+    mut ledger: BudgetLedger,
+    model: str,
+    max_input_tokens: u64,
+    max_output_tokens: u64,
+    max_cached_tokens: u64,
+    pricing: Vec<ModelPrice>,
+) -> BudgetTicket fails { MeterError } {
+    let est_cost = compute_cost_micro_usd(model, max_input_tokens, max_output_tokens, max_cached_tokens, pricing)?
+    if ledger.remaining_steps < 1u64 {
+        fail .StepCapExceeded { detail: "no remaining steps to reserve" }
+    }
+    if est_cost > ledger.remaining_micro_usd {
+        fail .BudgetExceeded { detail: "estimated cost ${est_cost} exceeds remaining ${ledger.remaining_micro_usd} micro-USD" }
+    }
+    let new_rem = try { std.u64.checked_sub(ledger.remaining_micro_usd, est_cost)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "remaining_micro_usd underflow on reserve" },
+    }
+    let new_res = try { std.u64.checked_add(ledger.reserved_micro_usd, est_cost)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "reserved_micro_usd overflow on reserve" },
+    }
+    let new_rem_steps = try { std.u64.checked_sub(ledger.remaining_steps, 1u64)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "remaining_steps underflow on reserve" },
+    }
+    let new_res_steps = try { std.u64.checked_add(ledger.reserved_steps, 1u64)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "reserved_steps overflow on reserve" },
+    }
+    let tid = ledger.next_ticket_id
+    let new_tid = try { std.u64.checked_add(tid, 1u64)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "next_ticket_id overflow" },
+    }
+    ledger.remaining_micro_usd = new_rem
+    ledger.reserved_micro_usd = new_res
+    ledger.remaining_steps = new_rem_steps
+    ledger.reserved_steps = new_res_steps
+    ledger.next_ticket_id = new_tid
+    BudgetTicket {
+        ticket_id: tid,
+        ledger_id: ledger.ledger_id,
+        model: model.clone(),
+        reserved_micro_usd: est_cost,
+        step_reserved: 1u64,
+    }
+}
+
+pub fn settle_ticket(
+    mut ledger: BudgetLedger,
+    move ticket: BudgetTicket,
+    input_tokens: u64,
+    output_tokens: u64,
+    cached_tokens: u64,
+    pricing: Vec<ModelPrice>,
+    actual_micro_usd_override: Option<u64>,
+) -> SettlementReceipt fails { MeterError } {
+    let BudgetTicket { ticket_id, ledger_id, model, reserved_micro_usd, step_reserved } = move ticket
+    if ledger_id != ledger.ledger_id || reserved_micro_usd > ledger.reserved_micro_usd || step_reserved > ledger.reserved_steps {
+        fail .InvalidTicket { detail: "ticket ${ticket_id} does not match ledger ${ledger.ledger_id}" }
+    }
+    let new_res = try { std.u64.checked_sub(ledger.reserved_micro_usd, reserved_micro_usd)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "reserved_micro_usd underflow on settle" },
+    }
+    let avail = try { std.u64.checked_add(ledger.remaining_micro_usd, reserved_micro_usd)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "remaining_micro_usd overflow on settle" },
+    }
+    let new_res_steps = try { std.u64.checked_sub(ledger.reserved_steps, step_reserved)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "reserved_steps underflow on settle" },
+    }
+    let avail_steps = try { std.u64.checked_add(ledger.remaining_steps, step_reserved)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "remaining_steps overflow on settle" },
+    }
+
+    // Release reservation to remaining before computing cost so conservation holds even if cost/overflow fails.
+    let actual_cost = match actual_micro_usd_override {
+        .Some(v) => v,
+        .None => {
+            try {
+                compute_cost_micro_usd(model, input_tokens, output_tokens, cached_tokens, pricing)?
+            } catch {
+                e => {
+                    ledger.reserved_micro_usd = new_res
+                    ledger.remaining_micro_usd = avail
+                    ledger.reserved_steps = new_res_steps
+                    ledger.remaining_steps = avail_steps
+                    fail e
+                },
+            }
+        },
+    }
+
+    if avail_steps < 1u64 {
+        ledger.reserved_micro_usd = new_res
+        ledger.remaining_micro_usd = avail
+        ledger.reserved_steps = new_res_steps
+        ledger.remaining_steps = avail_steps
+        fail .StepCapExceeded { detail: "no remaining steps on settle" }
+    }
+    if actual_cost > avail {
+        ledger.reserved_micro_usd = new_res
+        ledger.remaining_micro_usd = avail
+        ledger.reserved_steps = new_res_steps
+        ledger.remaining_steps = avail_steps
+        fail .BudgetExceeded { detail: "actual cost ${actual_cost} exceeds available ${avail} micro-USD" }
+    }
+
+    // Pre-compute all checked additions before mutating commit fields.
+    let commit_res = try {
+        let new_rem = std.u64.checked_sub(avail, actual_cost)?
+        let new_spent = std.u64.checked_add(ledger.spent_micro_usd, actual_cost)?
+        let new_used_steps = std.u64.checked_add(ledger.used_steps, 1u64)?
+        let new_rem_steps = std.u64.checked_sub(avail_steps, 1u64)?
+        let new_in = std.u64.checked_add(ledger.total_input_tokens, input_tokens)?
+        let new_out = std.u64.checked_add(ledger.total_output_tokens, output_tokens)?
+        let new_cached = std.u64.checked_add(ledger.total_cached_tokens, cached_tokens)?
+        (new_rem, new_spent, new_used_steps, new_rem_steps, new_in, new_out, new_cached)
+    } catch {
+        std.Overflow { .. } => {
+            ledger.reserved_micro_usd = new_res
+            ledger.remaining_micro_usd = avail
+            ledger.reserved_steps = new_res_steps
+            ledger.remaining_steps = avail_steps
+            fail .Overflow { detail: "u64 overflow during ticket settlement" }
+        },
+    }
+
+    ledger.reserved_micro_usd = new_res
+    ledger.remaining_micro_usd = commit_res.0
+    ledger.spent_micro_usd = commit_res.1
+    ledger.reserved_steps = new_res_steps
+    ledger.used_steps = commit_res.2
+    ledger.remaining_steps = commit_res.3
+    ledger.total_input_tokens = commit_res.4
+    ledger.total_output_tokens = commit_res.5
+    ledger.total_cached_tokens = commit_res.6
+
+    let released_usd: u64 = if reserved_micro_usd > actual_cost {
+        reserved_micro_usd - actual_cost
+    } else {
+        0u64
+    }
+    SettlementReceipt {
+        ticket_id,
+        ledger_id,
+        model,
+        reserved_micro_usd,
+        settled_micro_usd: actual_cost,
+        released_micro_usd: released_usd,
+        input_tokens,
+        output_tokens,
+        cached_tokens,
+    }
+}
+
+pub fn release_ticket(mut ledger: BudgetLedger, move ticket: BudgetTicket) -> ReleaseReceipt fails { MeterError } {
+    let BudgetTicket { ticket_id, ledger_id, model, reserved_micro_usd, step_reserved } = move ticket
+    if ledger_id != ledger.ledger_id || reserved_micro_usd > ledger.reserved_micro_usd || step_reserved > ledger.reserved_steps {
+        fail .InvalidTicket { detail: "ticket ${ticket_id} does not match ledger ${ledger.ledger_id}" }
+    }
+    let new_res = try { std.u64.checked_sub(ledger.reserved_micro_usd, reserved_micro_usd)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "reserved_micro_usd underflow on release" },
+    }
+    let new_rem = try { std.u64.checked_add(ledger.remaining_micro_usd, reserved_micro_usd)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "remaining_micro_usd overflow on release" },
+    }
+    let new_res_steps = try { std.u64.checked_sub(ledger.reserved_steps, step_reserved)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "reserved_steps underflow on release" },
+    }
+    let new_rem_steps = try { std.u64.checked_add(ledger.remaining_steps, step_reserved)? } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "remaining_steps overflow on release" },
+    }
+    ledger.reserved_micro_usd = new_res
+    ledger.remaining_micro_usd = new_rem
+    ledger.reserved_steps = new_res_steps
+    ledger.remaining_steps = new_rem_steps
+    ReleaseReceipt {
+        ticket_id,
+        ledger_id,
+        model,
+        released_micro_usd: reserved_micro_usd,
+        released_steps: step_reserved,
+    }
+}
+
+pub fn apply_direct_charge(
+    mut ledger: BudgetLedger,
+    model: str,
+    input_tokens: u64,
+    output_tokens: u64,
+    cached_tokens: u64,
+    pricing: Vec<ModelPrice>,
+    actual_micro_usd_override: Option<u64>,
+) -> SettlementReceipt fails { MeterError } {
+    if ledger.remaining_steps < 1u64 {
+        fail .StepCapExceeded { detail: "no remaining steps for direct charge" }
+    }
+    let actual_cost = match actual_micro_usd_override {
+        .Some(v) => v,
+        .None => compute_cost_micro_usd(model, input_tokens, output_tokens, cached_tokens, pricing)?,
+    }
+    if actual_cost > ledger.remaining_micro_usd {
+        fail .BudgetExceeded { detail: "direct charge ${actual_cost} exceeds remaining ${ledger.remaining_micro_usd} micro-USD" }
+    }
+    let commit_res = try {
+        let new_rem = std.u64.checked_sub(ledger.remaining_micro_usd, actual_cost)?
+        let new_spent = std.u64.checked_add(ledger.spent_micro_usd, actual_cost)?
+        let new_rem_steps = std.u64.checked_sub(ledger.remaining_steps, 1u64)?
+        let new_used_steps = std.u64.checked_add(ledger.used_steps, 1u64)?
+        let new_in = std.u64.checked_add(ledger.total_input_tokens, input_tokens)?
+        let new_out = std.u64.checked_add(ledger.total_output_tokens, output_tokens)?
+        let new_cached = std.u64.checked_add(ledger.total_cached_tokens, cached_tokens)?
+        (new_rem, new_spent, new_rem_steps, new_used_steps, new_in, new_out, new_cached)
+    } catch {
+        std.Overflow { .. } => fail .Overflow { detail: "u64 overflow during direct charge" },
+    }
+    ledger.remaining_micro_usd = commit_res.0
+    ledger.spent_micro_usd = commit_res.1
+    ledger.remaining_steps = commit_res.2
+    ledger.used_steps = commit_res.3
+    ledger.total_input_tokens = commit_res.4
+    ledger.total_output_tokens = commit_res.5
+    ledger.total_cached_tokens = commit_res.6
+    SettlementReceipt {
+        ticket_id: 0u64,
+        ledger_id: ledger.ledger_id,
+        model: model.clone(),
+        reserved_micro_usd: 0u64,
+        settled_micro_usd: actual_cost,
+        released_micro_usd: 0u64,
+        input_tokens,
+        output_tokens,
+        cached_tokens,
+    }
+}

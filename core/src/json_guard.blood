@@ -1,0 +1,1232 @@
+namespace core
+
+pub struct DecimalRepr {
+    pub neg: bool,
+    pub digits: Vec<u8>,
+    pub exp10: i64,
+}
+
+pub fn hex_nibble(b: u8) -> u32 fails { MeterError } {
+    if b >= 48u8 && b <= 57u8 {
+        (b - 48u8).to_u32()
+    } else if b >= 65u8 && b <= 70u8 {
+        (b - 55u8).to_u32()
+    } else if b >= 97u8 && b <= 102u8 {
+        (b - 87u8).to_u32()
+    } else {
+        fail .InvalidJson { detail: "invalid hex digit in unicode escape", offset: 0u64 }
+    }
+}
+
+pub fn decode_hex4_at(src: [u8], at: u64) -> u32 fails { MeterError } {
+    if at + 4u64 > src.len {
+        fail .InvalidJson { detail: "truncated unicode escape", offset: at }
+    }
+    let d0 = hex_nibble(src[at])?
+    let d1 = hex_nibble(src[at + 1u64])?
+    let d2 = hex_nibble(src[at + 2u64])?
+    let d3 = hex_nibble(src[at + 3u64])?
+    (d0 * 4096u32) + (d1 * 256u32) + (d2 * 16u32) + d3
+}
+
+/// SIMD-guarded scan rejecting unpaired or inverted UTF-16 surrogate escapes (`\uD800..\uDFFF`).
+/// Inputs without backslashes (`\`) return immediately after a single SIMD `find_byte`.
+pub fn validate_all_json_surrogates(src: [u8]) fails { MeterError } {
+    let n = src.len
+    if std.bytes.find_byte(src, 0u64, n, 92u8) >= n {
+        return
+    }
+    let pos: u64 = 0u64
+    while pos < n {
+        let q = std.bytes.find_byte(src, pos, n, 34u8)
+        if q >= n {
+            break
+        }
+        pos = q + 1u64
+        while pos < n {
+            let hit = std.bytes.find_byte2(src, pos, n, 34u8, 92u8)
+            if hit >= n {
+                fail .InvalidJson { detail: "unterminated JSON string", offset: q }
+            }
+            if src[hit] == 34u8 {
+                pos = hit + 1u64
+                break
+            }
+            if hit + 1u64 >= n {
+                fail .InvalidJson { detail: "unterminated escape sequence", offset: hit }
+            }
+            let esc = src[hit + 1u64]
+            if esc == 117u8 {
+                if hit + 6u64 > n {
+                    fail .InvalidJson { detail: "truncated \\uXXXX escape", offset: hit }
+                }
+                let cp1 = decode_hex4_at(src, hit + 2u64)?
+                if cp1 >= 55296u32 && cp1 <= 56319u32 {
+                    if hit + 12u64 > n || src[hit + 6u64] != 92u8 || src[hit + 7u64] != 117u8 {
+                        fail .InvalidJson { detail: "unpaired high UTF-16 surrogate", offset: hit }
+                    }
+                    let cp2 = decode_hex4_at(src, hit + 8u64)?
+                    if cp2 < 56320u32 || cp2 > 57343u32 {
+                        fail .InvalidJson { detail: "unpaired high UTF-16 surrogate", offset: hit }
+                    }
+                    pos = hit + 12u64
+                } else if cp1 >= 56320u32 && cp1 <= 57343u32 {
+                    fail .InvalidJson { detail: "unpaired low UTF-16 surrogate", offset: hit }
+                } else {
+                    pos = hit + 6u64
+                }
+            } else {
+                pos = hit + 2u64
+            }
+        }
+    }
+}
+
+fn validate_cursor_node(c: std.json.Cursor, depth: u64) fails { MeterError } {
+    if depth > MAX_JSON_DEPTH {
+        fail .InvalidJson { detail: "JSON nesting exceeds maximum depth 128", offset: c.offset() }
+    }
+    let kind = try { c.kind()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON value", offset: c.offset() },
+    }
+    match kind {
+        .Null => {
+            try { c.as_null()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid null literal", offset: c.offset() },
+            }
+        },
+        .Bool => {
+            let _ = try { c.as_bool()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid boolean literal", offset: c.offset() },
+            }
+        },
+        .Number => {
+            let _ = try { c.raw()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON number", offset: c.offset() },
+            }
+        },
+        .Str => {
+            let _ = try { c.as_str_raw()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON string", offset: c.offset() },
+            }
+        },
+        .Array => {
+            let it = c
+            loop {
+                let elem_opt = try { it.next_elem()? } catch {
+                    std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON array", offset: it.offset() },
+                }
+                match elem_opt {
+                    .None => break,
+                    .Some(elem) => validate_cursor_node(elem, depth + 1u64)?,
+                }
+            }
+        },
+        .Object => {
+            let it = c
+            let count: u64 = 0u64
+            let k0: str = ""
+            let k1: str = ""
+            let k2: str = ""
+            let k3: str = ""
+            let seen: Set<str> = Set.new()
+            loop {
+                let field_opt = try { it.next_field()? } catch {
+                    std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON object", offset: it.offset() },
+                }
+                match field_opt {
+                    .None => break,
+                    .Some(f) => {
+                        let key = try { f.key_str()? } catch {
+                            std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON object key", offset: it.offset() },
+                        }
+                        if count < 4u64 {
+                            if (count >= 1u64 && key == k0) || (count >= 2u64 && key == k1) || (count >= 3u64 && key == k2) {
+                                fail .InvalidJson { detail: "duplicate object key", offset: it.offset() }
+                            }
+                            if count == 0u64 {
+                                k0 = key
+                            } else if count == 1u64 {
+                                k1 = key
+                            } else if count == 2u64 {
+                                k2 = key
+                            } else {
+                                k3 = key
+                            }
+                            count = count + 1u64
+                        } else {
+                            if count == 4u64 {
+                                let _ = seen.insert(k0.clone())
+                                let _ = seen.insert(k1.clone())
+                                let _ = seen.insert(k2.clone())
+                                let _ = seen.insert(k3.clone())
+                            }
+                            if !seen.insert(move key) {
+                                fail .InvalidJson { detail: "duplicate object key", offset: it.offset() }
+                            }
+                            count = count + 1u64
+                        }
+                        validate_cursor_node(f.value, depth + 1u64)?
+                    },
+                }
+            }
+        },
+    }
+}
+
+pub fn validate_json_frame_fast(raw: [u8]) fails { MeterError } {
+    if raw.len == 0u64 {
+        fail .InvalidJson { detail: "empty JSON input", offset: 0u64 }
+    }
+    if raw.len > MAX_INPUT_BYTES {
+        fail .InvalidJson { detail: "input exceeds 1048576 byte limit", offset: MAX_INPUT_BYTES }
+    }
+    validate_all_json_surrogates(raw)?
+    let check_end = std.json.Cursor.new(raw)
+    try { check_end.skip_value()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON root", offset: check_end.offset() },
+    }
+    if !check_end.at_end() {
+        fail .InvalidJson { detail: "trailing tokens after JSON value", offset: check_end.offset() }
+    }
+}
+
+pub fn validate_cursor_strict(c: std.json.Cursor, base_depth: u64) fails { MeterError } {
+    validate_cursor_node(c, base_depth)?
+}
+
+pub fn validate_json_strict(raw: [u8]) fails { MeterError } {
+    if raw.len == 0u64 {
+        fail .InvalidJson { detail: "empty JSON input", offset: 0u64 }
+    }
+    if raw.len > MAX_INPUT_BYTES {
+        fail .InvalidJson { detail: "input exceeds 1048576 byte limit", offset: MAX_INPUT_BYTES }
+    }
+    validate_all_json_surrogates(raw)?
+    let root = std.json.Cursor.new(raw)
+    validate_cursor_node(root, 0u64)?
+    let check_end = std.json.Cursor.new(raw)
+    try { check_end.skip_value()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON root", offset: check_end.offset() },
+    }
+    if !check_end.at_end() {
+        fail .InvalidJson { detail: "trailing tokens after JSON value", offset: check_end.offset() }
+    }
+}
+
+pub fn parse_decimal_raw(raw: [u8]) -> DecimalRepr fails { MeterError } {
+    let n = raw.len
+    if n == 0u64 {
+        fail .InvalidJson { detail: "empty number", offset: 0u64 }
+    }
+    let pos: u64 = 0u64
+    let neg = false
+    if raw[0u64] == 45u8 {
+        neg = true
+        pos = 1u64
+    }
+    if pos >= n {
+        fail .InvalidJson { detail: "bare minus sign", offset: pos }
+    }
+    let sig_digits: Vec<u8> = Vec.with_capacity(n)
+    if raw[pos] == 48u8 {
+        sig_digits.push(0u8)
+        pos = pos + 1u64
+        if pos < n && raw[pos] >= 48u8 && raw[pos] <= 57u8 {
+            fail .InvalidJson { detail: "leading zero in JSON number", offset: pos }
+        }
+    } else if raw[pos] >= 49u8 && raw[pos] <= 57u8 {
+        while pos < n && raw[pos] >= 48u8 && raw[pos] <= 57u8 {
+            sig_digits.push(raw[pos] - 48u8)
+            pos = pos + 1u64
+        }
+    } else {
+        fail .InvalidJson { detail: "expected digit in JSON number", offset: pos }
+    }
+    let frac_len: u64 = 0u64
+    if pos < n && raw[pos] == 46u8 {
+        pos = pos + 1u64
+        if pos >= n || raw[pos] < 48u8 || raw[pos] > 57u8 {
+            fail .InvalidJson { detail: "expected fraction digit", offset: pos }
+        }
+        while pos < n && raw[pos] >= 48u8 && raw[pos] <= 57u8 {
+            sig_digits.push(raw[pos] - 48u8)
+            frac_len = frac_len + 1u64
+            pos = pos + 1u64
+        }
+    }
+    let exp_neg = false
+    let exp_val: u64 = 0u64
+    let exp_overflow = false
+    if pos < n && (raw[pos] == 101u8 || raw[pos] == 69u8) {
+        pos = pos + 1u64
+        if pos < n && (raw[pos] == 43u8 || raw[pos] == 45u8) {
+            if raw[pos] == 45u8 {
+                exp_neg = true
+            }
+            pos = pos + 1u64
+        }
+        if pos >= n || raw[pos] < 48u8 || raw[pos] > 57u8 {
+            fail .InvalidJson { detail: "expected exponent digit", offset: pos }
+        }
+        while pos < n && raw[pos] >= 48u8 && raw[pos] <= 57u8 {
+            let d = (raw[pos] - 48u8).to_u64()
+            if !exp_overflow {
+                if exp_val > 100000000000000u64 {
+                    exp_overflow = true
+                } else {
+                    exp_val = exp_val * 10u64 + d
+                }
+            }
+            pos = pos + 1u64
+        }
+    }
+    if pos != n {
+        fail .InvalidJson { detail: "trailing bytes in JSON number", offset: pos }
+    }
+    let total_sig = sig_digits.len()
+    let first: u64 = 0u64
+    while first < total_sig && sig_digits[first] == 0u8 {
+        first = first + 1u64
+    }
+    if first == total_sig {
+        return DecimalRepr { neg: false, digits: Vec.new(), exp10: 0i64 }
+    }
+    if exp_overflow {
+        fail .SchemaError { detail: "JSON number exponent exceeds supported range" }
+    }
+    let last = total_sig - 1u64
+    while last > first && sig_digits[last] == 0u8 {
+        last = last - 1u64
+    }
+    let stripped_trailing = (total_sig - 1u64) - last
+    let trimmed: Vec<u8> = Vec.with_capacity((last - first) + 1u64)
+    let idx = first
+    while idx <= last {
+        trimmed.push(sig_digits[idx])
+        idx = idx + 1u64
+    }
+    let signed_exp: i64 = if exp_neg {
+        -(exp_val.to_i64())
+    } else {
+        exp_val.to_i64()
+    }
+    let exp_after_frac = try { std.i64.checked_sub(signed_exp, frac_len.to_i64())? } catch {
+        std.Overflow { .. } => fail .SchemaError { detail: "JSON number scale overflow" },
+    }
+    let final_exp = try { std.i64.checked_add(exp_after_frac, stripped_trailing.to_i64())? } catch {
+        std.Overflow { .. } => fail .SchemaError { detail: "JSON number scale overflow" },
+    }
+    DecimalRepr { neg, digits: trimmed, exp10: final_exp }
+}
+
+pub fn DecimalRepr.is_integer(d: DecimalRepr) -> bool {
+    d.digits.is_empty() || d.exp10 >= 0i64
+}
+
+pub fn cmp_decimal(a: DecimalRepr, b: DecimalRepr) -> Ordering fails { MeterError } {
+    let az = a.digits.is_empty()
+    let bz = b.digits.is_empty()
+    if az && bz {
+        return .Equal
+    }
+    if az {
+        return if b.neg { .Greater } else { .Less }
+    }
+    if bz {
+        return if a.neg { .Less } else { .Greater }
+    }
+    if a.neg != b.neg {
+        return if a.neg { .Less } else { .Greater }
+    }
+    let a_sci = try {
+        let len_minus_1 = (a.digits.len() - 1u64).to_i64()
+        std.i64.checked_add(a.exp10, len_minus_1)?
+    } catch {
+        std.Overflow { .. } => fail .SchemaError { detail: "decimal exponent overflow in comparison" },
+    }
+    let b_sci = try {
+        let len_minus_1 = (b.digits.len() - 1u64).to_i64()
+        std.i64.checked_add(b.exp10, len_minus_1)?
+    } catch {
+        std.Overflow { .. } => fail .SchemaError { detail: "decimal exponent overflow in comparison" },
+    }
+    let mag_ord: Ordering = if a_sci < b_sci {
+        .Less
+    } else if a_sci > b_sci {
+        .Greater
+    } else {
+        let alen = a.digits.len()
+        let blen = b.digits.len()
+        let max_len = if alen > blen { alen } else { blen }
+        let i: u64 = 0u64
+        let decided: Ordering = .Equal
+        while i < max_len {
+            let da: u8 = if i < alen { a.digits[i] } else { 0u8 }
+            let db: u8 = if i < blen { b.digits[i] } else { 0u8 }
+            if da < db {
+                decided = .Less
+                break
+            } else if da > db {
+                decided = .Greater
+                break
+            }
+            i = i + 1u64
+        }
+        decided
+    }
+    if !a.neg {
+        mag_ord
+    } else {
+        match mag_ord {
+            .Less => .Greater,
+            .Greater => .Less,
+            .Equal => .Equal,
+        }
+    }
+}
+
+fn mul_mod_u64(a: u64, b: u64, m: u64) -> u64 fails { MeterError } {
+    if m == 0u64 {
+        fail .SchemaError { detail: "division by zero in multipleOf" }
+    }
+    let w = std.u64.mul_wide(a % m, b % m)
+    let pair = try { std.u64.div_rem_wide(w, m)? } catch {
+        std.DivByZero { .. } => fail .SchemaError { detail: "division by zero in multipleOf" },
+        std.Overflow { .. } => fail .Overflow { detail: "overflow in multipleOf remainder" },
+    }
+    pair.1
+}
+
+fn pow10_mod_u64(exp: u64, m: u64) -> u64 fails { MeterError } {
+    if m <= 1u64 {
+        return 0u64
+    }
+    let res: u64 = 1u64
+    let base: u64 = 10u64 % m
+    let e = exp
+    while e > 0u64 {
+        if (e & 1u64) == 1u64 {
+            res = mul_mod_u64(res, base, m)?
+        }
+        e = e >> 1u64
+        if e > 0u64 {
+            base = mul_mod_u64(base, base, m)?
+        }
+    }
+    res
+}
+
+fn big_sub_inplace(mut a: Vec<u8>, b: Vec<u8>) {
+    // a >= b, same length or a longer; big-endian decimal digits 0..9
+    let alen = a.len()
+    let blen = b.len()
+    let borrow: i64 = 0i64
+    let k: u64 = 0u64
+    while k < alen {
+        let ai = alen - 1u64 - k
+        let av = a[ai].to_i64()
+        let bv: i64 = if k < blen { b[blen - 1u64 - k].to_i64() } else { 0i64 }
+        let diff = av - bv - borrow
+        if diff < 0i64 {
+            a[ai] = (diff + 10i64).to_u8()
+            borrow = 1i64
+        } else {
+            a[ai] = diff.to_u8()
+            borrow = 0i64
+        }
+        k = k + 1u64
+    }
+}
+
+fn big_cmp_digits(a: [u8], b: [u8]) -> Ordering {
+    let af: u64 = 0u64
+    while af < a.len && a[af] == 0u8 {
+        af = af + 1u64
+    }
+    let bf: u64 = 0u64
+    while bf < b.len && b[bf] == 0u8 {
+        bf = bf + 1u64
+    }
+    let alen = a.len - af
+    let blen = b.len - bf
+    if alen < blen {
+        return .Less
+    }
+    if alen > blen {
+        return .Greater
+    }
+    let i: u64 = 0u64
+    while i < alen {
+        let da = a[af + i]
+        let db = b[bf + i]
+        if da < db {
+            return .Less
+        }
+        if da > db {
+            return .Greater
+        }
+        i = i + 1u64
+    }
+    .Equal
+}
+
+pub fn decimal_is_multiple_of(val: DecimalRepr, divisor: DecimalRepr) -> bool fails { MeterError } {
+    if divisor.digits.is_empty() || divisor.neg {
+        fail .SchemaError { detail: "multipleOf must be strictly positive" }
+    }
+    if val.digits.is_empty() {
+        return true
+    }
+    let diff_exp = try { std.i64.checked_sub(val.exp10, divisor.exp10)? } catch {
+        std.Overflow { .. } => fail .SchemaError { detail: "multipleOf scale overflow" },
+    }
+    // Because val.digits has no trailing zeros, val / divisor cannot be an integer when diff_exp < 0.
+    if diff_exp < 0i64 {
+        return false
+    }
+    let shift = diff_exp.to_u64()
+    if divisor.digits.len() <= 17u64 {
+        let d: u64 = 0u64
+        for dig in divisor.digits {
+            d = d * 10u64 + dig.to_u64()
+        }
+        if d <= 1u64 {
+            return true
+        }
+        let rem: u64 = 0u64
+        for dig in val.digits {
+            rem = (rem * 10u64 + dig.to_u64()) % d
+        }
+        if rem == 0u64 {
+            return true
+        }
+        let p10 = pow10_mod_u64(shift, d)?
+        return mul_mod_u64(rem, p10, d)? == 0u64
+    }
+    // Exact bounded long division for high-precision divisors (> 17 significant digits).
+    if shift > 1024u64 || val.digits.len() + shift > 1024u64 {
+        fail .SchemaError { detail: "multipleOf precision exceeds 1024-digit bound" }
+    }
+    let rem_vec: Vec<u8> = Vec.with_capacity(divisor.digits.len() + 1u64)
+    let total_steps = val.digits.len() + shift
+    let step: u64 = 0u64
+    while step < total_steps {
+        let next_dig: u8 = if step < val.digits.len() { val.digits[step] } else { 0u8 }
+        if !(rem_vec.is_empty() && next_dig == 0u8) {
+            rem_vec.push(next_dig)
+        }
+        while !(big_cmp_digits(rem_vec.view_of(), divisor.digits.view_of()) is .Less) {
+            big_sub_inplace(mut rem_vec, divisor.digits)
+            // trim leading zeros
+            let nz: u64 = 0u64
+            while nz < rem_vec.len() && rem_vec[nz] == 0u8 {
+                nz = nz + 1u64
+            }
+            if nz > 0u64 {
+                rem_vec.drop_front(nz)
+            }
+        }
+        step = step + 1u64
+    }
+    rem_vec.is_empty()
+}
+
+pub fn DecimalRepr.push_canonical(d: DecimalRepr, mut out: std.bytes.Bytes) fails { MeterError } {
+    if d.digits.is_empty() {
+        out.push_byte(48u8)
+        return
+    }
+    if d.neg {
+        out.push_byte(45u8)
+    }
+    let n = d.digits.len()
+    let sci_exp = try { std.i64.checked_add(d.exp10, (n - 1u64).to_i64())? } catch {
+        std.Overflow { .. } => fail .SchemaError { detail: "decimal exponent overflow" },
+    }
+    if d.exp10 >= 0i64 && sci_exp <= 20i64 {
+        for dig in d.digits {
+            out.push_byte(48u8 + dig)
+        }
+        let z: i64 = 0i64
+        while z < d.exp10 {
+            out.push_byte(48u8)
+            z = z + 1i64
+        }
+    } else if d.exp10 < 0i64 && sci_exp >= -6i64 {
+        if sci_exp < 0i64 {
+            out.push_str("0.")
+            let leading_zeros = (-sci_exp) - 1i64
+            let z: i64 = 0i64
+            while z < leading_zeros {
+                out.push_byte(48u8)
+                z = z + 1i64
+            }
+            for dig in d.digits {
+                out.push_byte(48u8 + dig)
+            }
+        } else {
+            let int_digits = (sci_exp + 1i64).to_u64()
+            let i: u64 = 0u64
+            while i < int_digits {
+                out.push_byte(48u8 + d.digits[i])
+                i = i + 1u64
+            }
+            out.push_byte(46u8)
+            while i < n {
+                out.push_byte(48u8 + d.digits[i])
+                i = i + 1u64
+            }
+        }
+    } else {
+        out.push_byte(48u8 + d.digits[0u64])
+        if n > 1u64 {
+            out.push_byte(46u8)
+            let i: u64 = 1u64
+            while i < n {
+                out.push_byte(48u8 + d.digits[i])
+                i = i + 1u64
+            }
+        }
+        out.push_byte(101u8)
+        out.push_i64(sci_exp)
+    }
+}
+
+fn utf16_unit_at(s: str, mut byte_pos: u64, mut pending_low: u32) -> (u32, u64, u32) {
+    if pending_low != 0u32 {
+        return (pending_low, byte_pos, 0u32)
+    }
+    let dec = std.text.decode_char(s, byte_pos)
+    let cp: u32 = dec.c
+    let next_pos = byte_pos + dec.len
+    if cp < 65536u32 {
+        (cp, next_pos, 0u32)
+    } else {
+        let v = cp - 65536u32
+        let hi = 55296u32 + (v >> 10u32)
+        let lo = 56320u32 + (v & 1023u32)
+        (hi, next_pos, lo)
+    }
+}
+
+pub fn cmp_utf16_str(a: str, b: str) -> Ordering {
+    let alen = a.len()
+    let blen = b.len()
+    let ap: u64 = 0u64
+    let bp: u64 = 0u64
+    let alow: u32 = 0u32
+    let blow: u32 = 0u32
+    while (ap < alen || alow != 0u32) && (bp < blen || blow != 0u32) {
+        let ua = utf16_unit_at(a, mut ap, mut alow)
+        ap = ua.1
+        alow = ua.2
+        let ub = utf16_unit_at(b, mut bp, mut blow)
+        bp = ub.1
+        blow = ub.2
+        if ua.0 < ub.0 {
+            return .Less
+        }
+        if ua.0 > ub.0 {
+            return .Greater
+        }
+    }
+    if ap < alen || alow != 0u32 {
+        .Greater
+    } else if bp < blen || blow != 0u32 {
+        .Less
+    } else {
+        .Equal
+    }
+}
+
+struct CanonicalField {
+    key: str,
+    val: str,
+}
+
+fn canonicalize_cursor_into(c: std.json.Cursor, depth: u64, mut out: std.bytes.Bytes) fails { MeterError } {
+    if depth > MAX_JSON_DEPTH {
+        fail .InvalidJson { detail: "JSON nesting exceeds maximum depth 128", offset: c.offset() }
+    }
+    let kind = try { c.kind()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON value", offset: c.offset() },
+    }
+    match kind {
+        .Null => {
+            try { c.as_null()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid null literal", offset: c.offset() },
+            }
+            out.push_str("null")
+        },
+        .Bool => {
+            let b = try { c.as_bool()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid boolean literal", offset: c.offset() },
+            }
+            if b {
+                out.push_str("true")
+            } else {
+                out.push_str("false")
+            }
+        },
+        .Number => {
+            let raw = try { c.raw()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON number", offset: c.offset() },
+            }
+            let dec = parse_decimal_raw(raw)?
+            dec.push_canonical(mut out)?
+        },
+        .Str => {
+            let s = try { c.as_str()? } catch {
+                std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON string", offset: c.offset() },
+            }
+            std.json.push_str(mut out, s)
+        },
+        .Array => {
+            out.push_byte(91u8)
+            let it = c
+            let first = true
+            loop {
+                let elem_opt = try { it.next_elem()? } catch {
+                    std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON array", offset: it.offset() },
+                }
+                match elem_opt {
+                    .None => break,
+                    .Some(elem) => {
+                        if !first {
+                            out.push_byte(44u8)
+                        }
+                        first = false
+                        canonicalize_cursor_into(elem, depth + 1u64, mut out)?
+                    },
+                }
+            }
+            out.push_byte(93u8)
+        },
+        .Object => {
+            let it = c
+            let entries: Vec<CanonicalField> = Vec.new()
+            let scratch = std.bytes.Bytes.with_capacity(64u64)
+            loop {
+                let field_opt = try { it.next_field()? } catch {
+                    std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON object", offset: it.offset() },
+                }
+                match field_opt {
+                    .None => break,
+                    .Some(f) => {
+                        let key = try { f.key_str()? } catch {
+                            std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON object key", offset: it.offset() },
+                        }
+                        scratch.clear()
+                        canonicalize_cursor_into(f.value, depth + 1u64, mut scratch)?
+                        let val_str = try { scratch.to_str()? } catch {
+                            std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8 in canonical output", offset: it.offset() },
+                        }
+                        entries.push(CanonicalField { key, val: val_str })
+                    },
+                }
+            }
+            entries.sort_by { a, b => cmp_utf16_str(a.key, b.key) }
+            let elen = entries.len()
+            let i: u64 = 0u64
+            out.push_byte(123u8)
+            while i < elen {
+                if i > 0u64 && entries[i - 1u64].key == entries[i].key {
+                    fail .InvalidJson { detail: "duplicate object key", offset: c.offset() }
+                }
+                if i > 0u64 {
+                    out.push_byte(44u8)
+                }
+                std.json.push_str(mut out, entries[i].key)
+                out.push_byte(58u8)
+                out.push_str(entries[i].val)
+                i = i + 1u64
+            }
+            out.push_byte(125u8)
+        },
+    }
+}
+
+pub fn canonicalize_cursor(c: std.json.Cursor) -> str fails { MeterError } {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    canonicalize_cursor_into(c, 0u64, mut out)?
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8", offset: 0u64 },
+    }
+}
+
+pub fn canonicalize_json_into(raw: [u8], mut out: std.bytes.Bytes) fails { MeterError } {
+    if raw.len == 0u64 {
+        fail .InvalidJson { detail: "empty JSON input", offset: 0u64 }
+    }
+    validate_all_json_surrogates(raw)?
+    let root = std.json.Cursor.new(raw)
+    canonicalize_cursor_into(root, 0u64, mut out)?
+    let check_end = std.json.Cursor.new(raw)
+    try { check_end.skip_value()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON root", offset: check_end.offset() },
+    }
+    if !check_end.at_end() {
+        fail .InvalidJson { detail: "trailing tokens after JSON value", offset: check_end.offset() }
+    }
+}
+
+pub fn canonicalize_json_str(s: str) -> str fails { MeterError } {
+    let bytes = std.bytes.of_str(s)
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    canonicalize_json_into(bytes.view_of(), mut out)?
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8", offset: 0u64 },
+    }
+}
+
+fn require_object_cursor(c: std.json.Cursor, ctx: str) fails { MeterError } {
+    let k = try { c.kind()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON in ${ctx}", offset: c.offset() },
+    }
+    if !(k is .Object) {
+        fail .ValidationFailed { detail: "expected JSON object for ${ctx}" }
+    }
+}
+
+fn read_str_field(v: std.json.Cursor, field: str) -> str fails { MeterError } {
+    try { v.as_str()? } catch {
+        std.json.Bad { .. } => fail .ValidationFailed { detail: "field '${field}' must be a string" },
+    }
+}
+
+fn read_bool_field(v: std.json.Cursor, field: str) -> bool fails { MeterError } {
+    try { v.as_bool()? } catch {
+        std.json.Bad { .. } => fail .ValidationFailed { detail: "field '${field}' must be a boolean" },
+    }
+}
+
+fn read_u64_field(v: std.json.Cursor, field: str) -> u64 fails { MeterError } {
+    try { v.as_u64()? } catch {
+        std.json.Bad { .. } => fail .ValidationFailed { detail: "field '${field}' must be an unsigned integer" },
+    }
+}
+
+fn decode_model_price_cursor(c: std.json.Cursor) -> ModelPrice fails { MeterError } {
+    require_object_cursor(c, "pricing entry")?
+    let seen: u64 = 0u64
+    let model: str = ""
+    let inp: u64 = 0u64
+    let outp: u64 = 0u64
+    let cached: u64 = 0u64
+    let it = c
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed pricing object", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("model") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'model'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    model = read_str_field(f.value, "model")?
+                } else if f.key_eq("input_per_1m_micro_usd") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'input_per_1m_micro_usd'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    inp = read_u64_field(f.value, "input_per_1m_micro_usd")?
+                } else if f.key_eq("output_per_1m_micro_usd") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'output_per_1m_micro_usd'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    outp = read_u64_field(f.value, "output_per_1m_micro_usd")?
+                } else if f.key_eq("cached_input_per_1m_micro_usd") {
+                    if (seen & 8u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'cached_input_per_1m_micro_usd'", offset: it.offset() } }
+                    seen = seen | 8u64
+                    cached = read_u64_field(f.value, "cached_input_per_1m_micro_usd")?
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in ModelPrice" }
+                }
+            },
+        }
+    }
+    if seen != 15u64 {
+        fail .ValidationFailed { detail: "missing required field in ModelPrice" }
+    }
+    ModelPrice {
+        model,
+        input_per_1m_micro_usd: inp,
+        output_per_1m_micro_usd: outp,
+        cached_input_per_1m_micro_usd: cached,
+    }
+}
+
+fn decode_budget_op_cursor(c: std.json.Cursor) -> BudgetOp fails { MeterError } {
+    require_object_cursor(c, "budget op")?
+    let seen: u64 = 0u64
+    let op: str = ""
+    let ticket_key: Option<str> = .None
+    let model: Option<str> = .None
+    let max_input_tokens: Option<u64> = .None
+    let max_output_tokens: Option<u64> = .None
+    let max_cached_tokens: Option<u64> = .None
+    let input_tokens: Option<u64> = .None
+    let output_tokens: Option<u64> = .None
+    let cached_tokens: Option<u64> = .None
+    let actual_micro_usd_override: Option<u64> = .None
+    let it = c
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed budget op object", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("op") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'op'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    op = read_str_field(f.value, "op")?
+                } else if f.key_eq("ticket_key") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'ticket_key'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad ticket_key", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        ticket_key = .Some(read_str_field(f.value, "ticket_key")?)
+                    }
+                } else if f.key_eq("model") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'model'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad model", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        model = .Some(read_str_field(f.value, "model")?)
+                    }
+                } else if f.key_eq("max_input_tokens") {
+                    if (seen & 8u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'max_input_tokens'", offset: it.offset() } }
+                    seen = seen | 8u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad max_input_tokens", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        max_input_tokens = .Some(read_u64_field(f.value, "max_input_tokens")?)
+                    }
+                } else if f.key_eq("max_output_tokens") {
+                    if (seen & 16u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'max_output_tokens'", offset: it.offset() } }
+                    seen = seen | 16u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad max_output_tokens", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        max_output_tokens = .Some(read_u64_field(f.value, "max_output_tokens")?)
+                    }
+                } else if f.key_eq("max_cached_tokens") {
+                    if (seen & 32u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'max_cached_tokens'", offset: it.offset() } }
+                    seen = seen | 32u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad max_cached_tokens", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        max_cached_tokens = .Some(read_u64_field(f.value, "max_cached_tokens")?)
+                    }
+                } else if f.key_eq("input_tokens") {
+                    if (seen & 64u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'input_tokens'", offset: it.offset() } }
+                    seen = seen | 64u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad input_tokens", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        input_tokens = .Some(read_u64_field(f.value, "input_tokens")?)
+                    }
+                } else if f.key_eq("output_tokens") {
+                    if (seen & 128u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'output_tokens'", offset: it.offset() } }
+                    seen = seen | 128u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad output_tokens", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        output_tokens = .Some(read_u64_field(f.value, "output_tokens")?)
+                    }
+                } else if f.key_eq("cached_tokens") {
+                    if (seen & 256u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'cached_tokens'", offset: it.offset() } }
+                    seen = seen | 256u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad cached_tokens", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        cached_tokens = .Some(read_u64_field(f.value, "cached_tokens")?)
+                    }
+                } else if f.key_eq("actual_micro_usd_override") {
+                    if (seen & 512u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'actual_micro_usd_override'", offset: it.offset() } }
+                    seen = seen | 512u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad actual_micro_usd_override", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        actual_micro_usd_override = .Some(read_u64_field(f.value, "actual_micro_usd_override")?)
+                    }
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in BudgetOp" }
+                }
+            },
+        }
+    }
+    if (seen & 1u64) == 0u64 {
+        fail .ValidationFailed { detail: "missing required field 'op' in BudgetOp" }
+    }
+    BudgetOp {
+        op,
+        ticket_key,
+        model,
+        max_input_tokens,
+        max_output_tokens,
+        max_cached_tokens,
+        input_tokens,
+        output_tokens,
+        cached_tokens,
+        actual_micro_usd_override,
+    }
+}
+
+pub fn decode_budget_sim_cursor_ex(c: std.json.Cursor, allow_session_meta: bool) -> BudgetSimRequest fails { MeterError } {
+    require_object_cursor(c, "BudgetSimRequest")?
+    let seen: u64 = 0u64
+    let cap_micro_usd: u64 = 0u64
+    let max_steps: u64 = 0u64
+    let ops: Vec<BudgetOp> = Vec.new()
+    let auto_release_open = false
+    let pricing: Vec<ModelPrice> = Vec.new()
+    let it = c
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed BudgetSimRequest", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("cap_micro_usd") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'cap_micro_usd'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    cap_micro_usd = read_u64_field(f.value, "cap_micro_usd")?
+                } else if f.key_eq("max_steps") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'max_steps'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    max_steps = read_u64_field(f.value, "max_steps")?
+                } else if f.key_eq("ops") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'ops'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    let ak = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad ops array", offset: it.offset() } }
+                    if !(ak is .Array) {
+                        fail .ValidationFailed { detail: "field 'ops' must be an array" }
+                    }
+                    let ait = f.value
+                    loop {
+                        let e_opt = try { ait.next_elem()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad element in ops", offset: ait.offset() } }
+                        match e_opt {
+                            .None => break,
+                            .Some(ec) => ops.push(decode_budget_op_cursor(ec)?),
+                        }
+                    }
+                } else if f.key_eq("auto_release_open") {
+                    if (seen & 8u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'auto_release_open'", offset: it.offset() } }
+                    seen = seen | 8u64
+                    auto_release_open = read_bool_field(f.value, "auto_release_open")?
+                } else if f.key_eq("pricing") {
+                    if (seen & 16u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'pricing'", offset: it.offset() } }
+                    seen = seen | 16u64
+                    let ak = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad pricing array", offset: it.offset() } }
+                    if !(ak is .Array) {
+                        fail .ValidationFailed { detail: "field 'pricing' must be an array" }
+                    }
+                    let pit = f.value
+                    loop {
+                        let e_opt = try { pit.next_elem()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad element in pricing", offset: pit.offset() } }
+                        match e_opt {
+                            .None => break,
+                            .Some(ec) => pricing.push(decode_model_price_cursor(ec)?),
+                        }
+                    }
+                } else if allow_session_meta && (f.key_eq("op") || f.key_eq("id")) {
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in BudgetSimRequest" }
+                }
+            },
+        }
+    }
+    if (seen & 7u64) != 7u64 {
+        fail .ValidationFailed { detail: "missing required fields (cap_micro_usd, max_steps, ops) in BudgetSimRequest" }
+    }
+    BudgetSimRequest {
+        cap_micro_usd,
+        max_steps,
+        ops,
+        auto_release_open,
+        pricing,
+    }
+}
+
+pub fn decode_budget_sim_cursor(c: std.json.Cursor) -> BudgetSimRequest fails { MeterError } {
+    decode_budget_sim_cursor_ex(c, false)?
+}
+
+fn decode_circuit_state_cursor(c: std.json.Cursor) -> CircuitState fails { MeterError } {
+    require_object_cursor(c, "circuit_state")?
+    let seen: u64 = 0u64
+    let state: str = ""
+    let consecutive_failures: u64 = 0u64
+    let failure_threshold: u64 = 0u64
+    let half_open_successes: u64 = 0u64
+    let half_open_target: u64 = 0u64
+    let open_elapsed_ms: u64 = 0u64
+    let open_cooldown_ms: u64 = 0u64
+    let it = c
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed circuit_state", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("state") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'state'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    state = read_str_field(f.value, "state")?
+                } else if f.key_eq("consecutive_failures") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'consecutive_failures'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    consecutive_failures = read_u64_field(f.value, "consecutive_failures")?
+                } else if f.key_eq("failure_threshold") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'failure_threshold'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    failure_threshold = read_u64_field(f.value, "failure_threshold")?
+                } else if f.key_eq("half_open_successes") {
+                    if (seen & 8u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'half_open_successes'", offset: it.offset() } }
+                    seen = seen | 8u64
+                    half_open_successes = read_u64_field(f.value, "half_open_successes")?
+                } else if f.key_eq("half_open_target") {
+                    if (seen & 16u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'half_open_target'", offset: it.offset() } }
+                    seen = seen | 16u64
+                    half_open_target = read_u64_field(f.value, "half_open_target")?
+                } else if f.key_eq("open_elapsed_ms") {
+                    if (seen & 32u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'open_elapsed_ms'", offset: it.offset() } }
+                    seen = seen | 32u64
+                    open_elapsed_ms = read_u64_field(f.value, "open_elapsed_ms")?
+                } else if f.key_eq("open_cooldown_ms") {
+                    if (seen & 64u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'open_cooldown_ms'", offset: it.offset() } }
+                    seen = seen | 64u64
+                    open_cooldown_ms = read_u64_field(f.value, "open_cooldown_ms")?
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in CircuitState" }
+                }
+            },
+        }
+    }
+    if seen != 127u64 {
+        fail .ValidationFailed { detail: "missing required field in CircuitState" }
+    }
+    CircuitState {
+        state,
+        consecutive_failures,
+        failure_threshold,
+        half_open_successes,
+        half_open_target,
+        open_elapsed_ms,
+        open_cooldown_ms,
+    }
+}
+
+pub fn decode_retry_check_cursor_ex(c: std.json.Cursor, allow_session_meta: bool) -> RetryCheckInput fails { MeterError } {
+    require_object_cursor(c, "RetryCheckInput")?
+    let seen: u64 = 0u64
+    let http_method: str = ""
+    let idempotency_key_present = false
+    let failure_kind: str = ""
+    let http_status: u64 = 0u64
+    let attempt: u64 = 0u64
+    let retry_after_ms: u64 = 0u64
+    let circuit_state = CircuitState {
+        state: "",
+        consecutive_failures: 0u64,
+        failure_threshold: 0u64,
+        half_open_successes: 0u64,
+        half_open_target: 0u64,
+        open_elapsed_ms: 0u64,
+        open_cooldown_ms: 0u64,
+    }
+    let max_attempts: Option<u64> = .None
+    let base_backoff_ms: Option<u64> = .None
+    let max_backoff_ms: Option<u64> = .None
+    let it = c
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed RetryCheckInput", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("http_method") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'http_method'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    http_method = read_str_field(f.value, "http_method")?
+                } else if f.key_eq("idempotency_key_present") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'idempotency_key_present'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    idempotency_key_present = read_bool_field(f.value, "idempotency_key_present")?
+                } else if f.key_eq("failure_kind") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'failure_kind'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    failure_kind = read_str_field(f.value, "failure_kind")?
+                } else if f.key_eq("http_status") {
+                    if (seen & 8u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'http_status'", offset: it.offset() } }
+                    seen = seen | 8u64
+                    http_status = read_u64_field(f.value, "http_status")?
+                } else if f.key_eq("attempt") {
+                    if (seen & 16u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'attempt'", offset: it.offset() } }
+                    seen = seen | 16u64
+                    attempt = read_u64_field(f.value, "attempt")?
+                } else if f.key_eq("retry_after_ms") {
+                    if (seen & 32u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'retry_after_ms'", offset: it.offset() } }
+                    seen = seen | 32u64
+                    retry_after_ms = read_u64_field(f.value, "retry_after_ms")?
+                } else if f.key_eq("circuit_state") {
+                    if (seen & 64u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'circuit_state'", offset: it.offset() } }
+                    seen = seen | 64u64
+                    circuit_state = decode_circuit_state_cursor(f.value)?
+                } else if f.key_eq("max_attempts") {
+                    if (seen & 128u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'max_attempts'", offset: it.offset() } }
+                    seen = seen | 128u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad max_attempts", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        max_attempts = .Some(read_u64_field(f.value, "max_attempts")?)
+                    }
+                } else if f.key_eq("base_backoff_ms") {
+                    if (seen & 256u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'base_backoff_ms'", offset: it.offset() } }
+                    seen = seen | 256u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad base_backoff_ms", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        base_backoff_ms = .Some(read_u64_field(f.value, "base_backoff_ms")?)
+                    }
+                } else if f.key_eq("max_backoff_ms") {
+                    if (seen & 512u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'max_backoff_ms'", offset: it.offset() } }
+                    seen = seen | 512u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad max_backoff_ms", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        max_backoff_ms = .Some(read_u64_field(f.value, "max_backoff_ms")?)
+                    }
+                } else if allow_session_meta && (f.key_eq("op") || f.key_eq("id")) {
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in RetryCheckInput" }
+                }
+            },
+        }
+    }
+    if (seen & 127u64) != 127u64 {
+        fail .ValidationFailed { detail: "missing required field in RetryCheckInput" }
+    }
+    RetryCheckInput {
+        http_method,
+        idempotency_key_present,
+        failure_kind,
+        http_status,
+        attempt,
+        retry_after_ms,
+        circuit_state,
+        max_attempts,
+        base_backoff_ms,
+        max_backoff_ms,
+    }
+}
+
+pub fn decode_retry_check_cursor(c: std.json.Cursor) -> RetryCheckInput fails { MeterError } {
+    decode_retry_check_cursor_ex(c, false)?
+}
+
+pub fn decode_budget_sim_request(raw: [u8]) -> BudgetSimRequest fails { MeterError } {
+    validate_json_frame_fast(raw)?
+    let root = std.json.Cursor.new(raw)
+    decode_budget_sim_cursor(root)?
+}
+
+pub fn decode_retry_check_input(raw: [u8]) -> RetryCheckInput fails { MeterError } {
+    validate_json_frame_fast(raw)?
+    let root = std.json.Cursor.new(raw)
+    decode_retry_check_cursor(root)?
+}

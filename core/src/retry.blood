@@ -1,0 +1,326 @@
+namespace core
+
+fn is_valid_http_method(m: str) -> bool {
+    m == "GET" || m == "HEAD" || m == "OPTIONS" || m == "TRACE" || m == "POST" || m == "PUT" || m == "PATCH" || m == "DELETE"
+}
+
+fn is_method_idempotent_by_spec(m: str) -> bool {
+    m == "GET" || m == "HEAD" || m == "OPTIONS" || m == "TRACE"
+}
+
+fn is_indeterminate_transport(kind: str) -> bool {
+    kind == "broken_pipe" || kind == "connection_reset" || kind == "timeout_after_send" || kind == "unexpected_eof" || kind == "unknown_transport"
+}
+
+fn is_presend_safe_transport(kind: str) -> bool {
+    kind == "connect_refused" || kind == "dns_error" || kind == "tls_handshake_failed" || kind == "pool_closed_before_send"
+}
+
+fn is_valid_failure_kind(kind: str) -> bool {
+    kind == "none" || kind == "http_status" || is_indeterminate_transport(kind) || is_presend_safe_transport(kind)
+}
+
+fn is_valid_circuit_state_name(s: str) -> bool {
+    s == "CLOSED" || s == "OPEN" || s == "HALF_OPEN"
+}
+
+fn is_transient_http_status(status: u64) -> bool {
+    status == 408u64 || status == 429u64 || status == 500u64 || status == 502u64 || status == 503u64 || status == 504u64 || (status >= 506u64 && status <= 599u64)
+}
+
+fn is_presend_or_backpressure_http(status: u64) -> bool {
+    status == 429u64 || status == 503u64
+}
+
+pub fn evaluate_retry(input: RetryCheckInput) -> RetryDecision fails { MeterError } {
+    if !is_valid_http_method(input.http_method) {
+        fail .ValidationFailed { detail: "unknown http_method '${input.http_method}'" }
+    }
+    if !is_valid_failure_kind(input.failure_kind) {
+        fail .ValidationFailed { detail: "unknown failure_kind '${input.failure_kind}'" }
+    }
+    if !is_valid_circuit_state_name(input.circuit_state.state) {
+        fail .ValidationFailed { detail: "unknown circuit_state.state '${input.circuit_state.state}'" }
+    }
+    if input.attempt == 0u64 {
+        fail .ValidationFailed { detail: "attempt must be >= 1" }
+    }
+    if input.circuit_state.failure_threshold == 0u64 {
+        fail .ValidationFailed { detail: "circuit_state.failure_threshold must be >= 1" }
+    }
+    if input.circuit_state.half_open_target == 0u64 {
+        fail .ValidationFailed { detail: "circuit_state.half_open_target must be >= 1" }
+    }
+    let max_attempts = input.max_attempts ?? 3u64
+    if max_attempts == 0u64 {
+        fail .ValidationFailed { detail: "max_attempts must be >= 1" }
+    }
+    let base_backoff_ms = input.base_backoff_ms ?? 250u64
+    let max_backoff_ms = input.max_backoff_ms ?? 30000u64
+    if max_backoff_ms < base_backoff_ms {
+        fail .ValidationFailed { detail: "max_backoff_ms must be >= base_backoff_ms" }
+    }
+    if input.http_status != 0u64 && (input.http_status < 100u64 || input.http_status > 599u64) {
+        fail .ValidationFailed { detail: "http_status must be 0 or in 100..599" }
+    }
+
+    // Pairing validation
+    if input.failure_kind == "http_status" {
+        if input.http_status < 100u64 || input.http_status > 599u64 {
+            fail .ValidationFailed { detail: "failure_kind 'http_status' requires http_status in 100..599" }
+        }
+    } else if input.failure_kind == "none" {
+        if input.http_status != 0u64 && (input.http_status < 200u64 || input.http_status > 299u64) {
+            fail .ValidationFailed { detail: "failure_kind 'none' requires http_status 0 or 200..299" }
+        }
+    } else {
+        if input.http_status != 0u64 {
+            fail .ValidationFailed { detail: "transport failure_kind '${input.failure_kind}' requires http_status == 0" }
+        }
+    }
+
+    let idempotent_safe = is_method_idempotent_by_spec(input.http_method) || input.idempotency_key_present
+    let cs = input.circuit_state.clone()
+
+    // Success / preflight path
+    if input.failure_kind == "none" {
+        if cs.state == "CLOSED" {
+            let next_cs = CircuitState {
+                state: "CLOSED",
+                consecutive_failures: 0u64,
+                failure_threshold: cs.failure_threshold,
+                half_open_successes: 0u64,
+                half_open_target: cs.half_open_target,
+                open_elapsed_ms: 0u64,
+                open_cooldown_ms: cs.open_cooldown_ms,
+            }
+            return RetryDecision {
+                version: SCHEMA_VERSION,
+                decision: "ABORT_PERMANENT",
+                allow_retry: false,
+                backoff_ms: 0u64,
+                reason: "no retry needed: request succeeded or preflight healthy",
+                idempotent_safe,
+                next_circuit_state: next_cs,
+            }
+        } else if cs.state == "HALF_OPEN" {
+            let next_succ = std.u64.saturating_add(cs.half_open_successes, 1u64)
+            let next_cs = if next_succ >= cs.half_open_target {
+                CircuitState {
+                    state: "CLOSED",
+                    consecutive_failures: 0u64,
+                    failure_threshold: cs.failure_threshold,
+                    half_open_successes: 0u64,
+                    half_open_target: cs.half_open_target,
+                    open_elapsed_ms: 0u64,
+                    open_cooldown_ms: cs.open_cooldown_ms,
+                }
+            } else {
+                CircuitState {
+                    state: "HALF_OPEN",
+                    consecutive_failures: cs.consecutive_failures,
+                    failure_threshold: cs.failure_threshold,
+                    half_open_successes: next_succ,
+                    half_open_target: cs.half_open_target,
+                    open_elapsed_ms: cs.open_elapsed_ms,
+                    open_cooldown_ms: cs.open_cooldown_ms,
+                }
+            }
+            return RetryDecision {
+                version: SCHEMA_VERSION,
+                decision: "ABORT_PERMANENT",
+                allow_retry: false,
+                backoff_ms: 0u64,
+                reason: "half-open probe succeeded",
+                idempotent_safe,
+                next_circuit_state: next_cs,
+            }
+        } else {
+            // OPEN
+            if cs.open_elapsed_ms < cs.open_cooldown_ms {
+                return RetryDecision {
+                    version: SCHEMA_VERSION,
+                    decision: "CIRCUIT_OPEN",
+                    allow_retry: false,
+                    backoff_ms: 0u64,
+                    reason: "circuit is OPEN; cooldown not elapsed",
+                    idempotent_safe,
+                    next_circuit_state: cs,
+                }
+            }
+            let next_cs = CircuitState {
+                state: "HALF_OPEN",
+                consecutive_failures: 0u64,
+                failure_threshold: cs.failure_threshold,
+                half_open_successes: 0u64,
+                half_open_target: cs.half_open_target,
+                open_elapsed_ms: cs.open_elapsed_ms,
+                open_cooldown_ms: cs.open_cooldown_ms,
+            }
+            return RetryDecision {
+                version: SCHEMA_VERSION,
+                decision: "ABORT_PERMANENT",
+                allow_retry: false,
+                backoff_ms: 0u64,
+                reason: "circuit cooled down to HALF_OPEN; probe ready",
+                idempotent_safe,
+                next_circuit_state: next_cs,
+            }
+        }
+    }
+
+    // Permanent / non-transient HTTP statuses (do NOT trip circuit)
+    if input.failure_kind == "http_status" && !is_transient_http_status(input.http_status) {
+        if cs.state == "OPEN" {
+            if cs.open_elapsed_ms < cs.open_cooldown_ms {
+                return RetryDecision {
+                    version: SCHEMA_VERSION,
+                    decision: "CIRCUIT_OPEN",
+                    allow_retry: false,
+                    backoff_ms: 0u64,
+                    reason: "circuit is OPEN; cooldown not elapsed",
+                    idempotent_safe,
+                    next_circuit_state: cs,
+                }
+            }
+            let next_cs = CircuitState {
+                state: "HALF_OPEN",
+                consecutive_failures: 0u64,
+                failure_threshold: cs.failure_threshold,
+                half_open_successes: 0u64,
+                half_open_target: cs.half_open_target,
+                open_elapsed_ms: cs.open_elapsed_ms,
+                open_cooldown_ms: cs.open_cooldown_ms,
+            }
+            return RetryDecision {
+                version: SCHEMA_VERSION,
+                decision: "ABORT_PERMANENT",
+                allow_retry: false,
+                backoff_ms: 0u64,
+                reason: "non-transient HTTP status ${input.http_status} is not retryable",
+                idempotent_safe,
+                next_circuit_state: next_cs,
+            }
+        }
+        return RetryDecision {
+            version: SCHEMA_VERSION,
+            decision: "ABORT_PERMANENT",
+            allow_retry: false,
+            backoff_ms: 0u64,
+            reason: "non-transient HTTP status ${input.http_status} is not retryable",
+            idempotent_safe,
+            next_circuit_state: cs,
+        }
+    }
+
+    // Transient / failure outcome -> apply circuit breaker transitions
+    let next_cs = cs.clone()
+    if cs.state == "CLOSED" {
+        let next_fail = std.u64.saturating_add(cs.consecutive_failures, 1u64)
+        if next_fail >= cs.failure_threshold {
+            next_cs = CircuitState {
+                state: "OPEN",
+                consecutive_failures: next_fail,
+                failure_threshold: cs.failure_threshold,
+                half_open_successes: 0u64,
+                half_open_target: cs.half_open_target,
+                open_elapsed_ms: 0u64,
+                open_cooldown_ms: cs.open_cooldown_ms,
+            }
+            return RetryDecision {
+                version: SCHEMA_VERSION,
+                decision: "CIRCUIT_OPEN",
+                allow_retry: false,
+                backoff_ms: 0u64,
+                reason: "failure threshold reached (${next_fail}/${cs.failure_threshold}); circuit tripped OPEN",
+                idempotent_safe,
+                next_circuit_state: next_cs,
+            }
+        }
+        next_cs.consecutive_failures = next_fail
+    } else if cs.state == "HALF_OPEN" {
+        next_cs = CircuitState {
+            state: "OPEN",
+            consecutive_failures: cs.failure_threshold,
+            failure_threshold: cs.failure_threshold,
+            half_open_successes: 0u64,
+            half_open_target: cs.half_open_target,
+            open_elapsed_ms: 0u64,
+            open_cooldown_ms: cs.open_cooldown_ms,
+        }
+        return RetryDecision {
+            version: SCHEMA_VERSION,
+            decision: "CIRCUIT_OPEN",
+            allow_retry: false,
+            backoff_ms: 0u64,
+            reason: "half-open probe failed; circuit reopened",
+            idempotent_safe,
+            next_circuit_state: next_cs,
+        }
+    } else {
+        // OPEN
+        if cs.open_elapsed_ms < cs.open_cooldown_ms {
+            return RetryDecision {
+                version: SCHEMA_VERSION,
+                decision: "CIRCUIT_OPEN",
+                allow_retry: false,
+                backoff_ms: 0u64,
+                reason: "circuit is OPEN; cooldown not elapsed",
+                idempotent_safe,
+                next_circuit_state: cs,
+            }
+        }
+        next_cs = CircuitState {
+            state: "HALF_OPEN",
+            consecutive_failures: 0u64,
+            failure_threshold: cs.failure_threshold,
+            half_open_successes: 0u64,
+            half_open_target: cs.half_open_target,
+            open_elapsed_ms: cs.open_elapsed_ms,
+            open_cooldown_ms: cs.open_cooldown_ms,
+        }
+    }
+
+    // Step 5: Idempotency (#1535 guard) & attempt bound
+    let always_safe = is_presend_safe_transport(input.failure_kind) || (input.failure_kind == "http_status" && is_presend_or_backpressure_http(input.http_status))
+    if !always_safe && !idempotent_safe {
+        return RetryDecision {
+            version: SCHEMA_VERSION,
+            decision: "DO_NOT_RETRY_UNSAFE",
+            allow_retry: false,
+            backoff_ms: 0u64,
+            reason: "unsafe to retry non-idempotent ${input.http_method} on indeterminate failure without idempotency key (#1535)",
+            idempotent_safe,
+            next_circuit_state: next_cs,
+        }
+    }
+
+    if input.attempt >= max_attempts {
+        return RetryDecision {
+            version: SCHEMA_VERSION,
+            decision: "ABORT_PERMANENT",
+            allow_retry: false,
+            backoff_ms: 0u64,
+            reason: "max_attempts (${max_attempts}) reached",
+            idempotent_safe,
+            next_circuit_state: next_cs,
+        }
+    }
+
+    let shift = std.num.min(input.attempt - 1u64, 20u64)
+    let factor = 1u64 << shift
+    let exp_raw = std.u64.saturating_mul(base_backoff_ms, factor)
+    let exp_ms = std.num.min(exp_raw, max_backoff_ms)
+    let with_after = std.num.max(exp_ms, input.retry_after_ms)
+    let backoff_ms = std.num.min(with_after, max_backoff_ms)
+
+    RetryDecision {
+        version: SCHEMA_VERSION,
+        decision: "RETRY_WITH_BACKOFF",
+        allow_retry: true,
+        backoff_ms,
+        reason: "safe to retry with deterministic exponential backoff",
+        idempotent_safe,
+        next_circuit_state: next_cs,
+    }
+}

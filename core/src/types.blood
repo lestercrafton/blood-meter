@@ -1,0 +1,200 @@
+namespace core
+
+pub const SCHEMA_VERSION: str = "blood-meter/v1"
+pub const MAX_INPUT_BYTES: u64 = 1048576u64
+pub const MAX_JSON_DEPTH: u64 = 128u64
+pub const MAX_SCHEMA_DEPTH: u64 = 64u64
+pub const MICRO_USD_PER_USD: u64 = 1000000u64
+
+@derive(Eq)
+pub enum MeterError {
+    InvalidJson { detail: str, offset: u64 },
+    ValidationFailed { detail: str },
+    Overflow { detail: str },
+    BudgetExceeded { detail: str },
+    StepCapExceeded { detail: str },
+    UnknownModel { model: str },
+    InvalidTicket { detail: str },
+    SchemaError { detail: str },
+}
+
+pub fn MeterError.message(e: MeterError) -> str {
+    match e {
+        .InvalidJson { detail, offset } => "invalid JSON at offset ${offset}: ${detail}",
+        .ValidationFailed { detail } => "validation failed: ${detail}",
+        .Overflow { detail } => "arithmetic overflow: ${detail}",
+        .BudgetExceeded { detail } => "budget exceeded: ${detail}",
+        .StepCapExceeded { detail } => "step cap exceeded: ${detail}",
+        .UnknownModel { model } => "unknown model: ${model}",
+        .InvalidTicket { detail } => "invalid ticket: ${detail}",
+        .SchemaError { detail } => "schema error: ${detail}",
+    }
+}
+
+pub fn MeterError.is_input_error(e: MeterError) -> bool {
+    match e {
+        .InvalidJson { .. } => true,
+        .ValidationFailed { .. } => true,
+        .Overflow { .. } => true,
+        .UnknownModel { .. } => true,
+        .SchemaError { .. } => true,
+        .BudgetExceeded { .. } => false,
+        .StepCapExceeded { .. } => false,
+        .InvalidTicket { .. } => false,
+    }
+}
+
+@derive(std.Json, Eq)
+pub struct ModelPrice {
+    pub model: str,
+    pub input_per_1m_micro_usd: u64,
+    pub output_per_1m_micro_usd: u64,
+    pub cached_input_per_1m_micro_usd: u64,
+}
+
+@derive(std.Json, Eq)
+pub struct BudgetOp {
+    pub op: str,
+    pub ticket_key: Option<str> = .None,
+    pub model: Option<str> = .None,
+    pub max_input_tokens: Option<u64> = .None,
+    pub max_output_tokens: Option<u64> = .None,
+    pub max_cached_tokens: Option<u64> = .None,
+    pub input_tokens: Option<u64> = .None,
+    pub output_tokens: Option<u64> = .None,
+    pub cached_tokens: Option<u64> = .None,
+    pub actual_micro_usd_override: Option<u64> = .None,
+}
+
+@derive(std.Json, Eq)
+pub struct BudgetOpResult {
+    pub index: u64,
+    pub op: str,
+    pub ticket_key: Option<str> = .None,
+    pub ok: bool,
+    pub micro_usd: u64,
+    pub detail: str,
+}
+
+@derive(std.Json, Eq)
+pub struct BudgetSimRequest {
+    pub cap_micro_usd: u64,
+    pub max_steps: u64,
+    pub ops: Vec<BudgetOp>,
+    pub auto_release_open: bool = false,
+    pub pricing: Vec<ModelPrice> = Vec.new(),
+}
+
+@derive(std.Json, Eq)
+pub struct BudgetSimReport {
+    pub version: str,
+    pub allowed: bool,
+    pub cap_micro_usd: u64,
+    pub reserved_micro_usd: u64,
+    pub spent_micro_usd: u64,
+    pub remaining_micro_usd: u64,
+    pub max_steps: u64,
+    pub reserved_steps: u64,
+    pub used_steps: u64,
+    pub remaining_steps: u64,
+    pub total_input_tokens: u64,
+    pub total_output_tokens: u64,
+    pub total_cached_tokens: u64,
+    pub unsettled_tickets: u64,
+    pub conservation_ok: bool,
+    pub denied_reason: Option<str> = .None,
+    pub op_results: Vec<BudgetOpResult>,
+}
+
+@derive(std.Json, Eq)
+pub struct SettlementReceipt {
+    pub ticket_id: u64,
+    pub ledger_id: u64,
+    pub model: str,
+    pub reserved_micro_usd: u64,
+    pub settled_micro_usd: u64,
+    pub released_micro_usd: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+}
+
+@derive(std.Json, Eq)
+pub struct ReleaseReceipt {
+    pub ticket_id: u64,
+    pub ledger_id: u64,
+    pub model: str,
+    pub released_micro_usd: u64,
+    pub released_steps: u64,
+}
+
+@derive(std.Json, Eq)
+pub struct CircuitState {
+    pub state: str,
+    pub consecutive_failures: u64,
+    pub failure_threshold: u64,
+    pub half_open_successes: u64,
+    pub half_open_target: u64,
+    pub open_elapsed_ms: u64,
+    pub open_cooldown_ms: u64,
+}
+
+@derive(std.Json, Eq)
+pub struct RetryCheckInput {
+    pub http_method: str,
+    pub idempotency_key_present: bool,
+    pub failure_kind: str,
+    pub http_status: u64,
+    pub attempt: u64,
+    pub retry_after_ms: u64,
+    pub circuit_state: CircuitState,
+    pub max_attempts: Option<u64> = .None,
+    pub base_backoff_ms: Option<u64> = .None,
+    pub max_backoff_ms: Option<u64> = .None,
+}
+
+@derive(std.Json, Eq)
+pub struct RetryDecision {
+    pub version: str,
+    pub decision: str,
+    pub allow_retry: bool,
+    pub backoff_ms: u64,
+    pub reason: str,
+    pub idempotent_safe: bool,
+    pub next_circuit_state: CircuitState,
+}
+
+@derive(std.Json, Eq)
+pub struct SchemaErrorEntry {
+    pub instance_path: str,
+    pub schema_path: str,
+    pub keyword: str,
+    pub message: str,
+}
+
+@derive(std.Json, Eq)
+pub struct SchemaValidationReport {
+    pub version: str,
+    pub valid: bool,
+    pub error_count: u64,
+    pub errors: Vec<SchemaErrorEntry>,
+}
+
+@derive(std.Json, Eq)
+pub struct GateReport {
+    pub version: str,
+    pub passed: bool,
+    pub budget_passed: bool,
+    pub retry_passed: bool,
+    pub schema_passed: bool,
+    pub budget_report: Option<BudgetSimReport> = .None,
+    pub retry_decision: Option<RetryDecision> = .None,
+    pub schema_report: Option<SchemaValidationReport> = .None,
+    pub reasons: Vec<str>,
+}
+
+@derive(std.Json, Eq)
+pub struct DispatchOutcome {
+    pub exit_code: u8,
+    pub receipt_json: str,
+}

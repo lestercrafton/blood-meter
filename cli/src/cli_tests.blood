@@ -1,0 +1,247 @@
+namespace cli
+
+priv fn run_cli_case(args: Vec<str>, stdin_text: str) -> (u8, str, str) fails { std.Malformed } {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.TestControl.clear_args()
+        for i in 0u64..args.len() {
+            std.sys.Env.TestControl.push_arg(args[i])
+        }
+        if stdin_text.len() > 0u64 {
+            std.sys.Stdio.CaptureControl.feed_text(stdin_text)
+        }
+        let code = run_cli(std.os.args())
+        let out = std.sys.Stdio.CaptureControl.stdout_text()?
+        let err = std.sys.Stdio.CaptureControl.stderr_text()?
+        (code, move out, move err)
+    }
+}
+
+priv fn assert_valid_json(raw: str) {
+    let ok = try {
+        let b = std.bytes.of_str(raw)
+        core.validate_json_strict(b.view_of())?
+        true
+    } catch {
+        e => {
+            let _ = e
+            false
+        },
+    }
+    assert ok
+}
+
+test "cli --help and --version exit 0" {
+    let (c1, out1, err1) = run_cli_case(["--help"], "")?
+    assert c1 == 0u8
+    assert out1.contains("blood-meter budget")
+    assert out1.contains("--session")
+    assert err1.len() == 0u64
+
+    let (c2, out2, err2) = run_cli_case(["--version"], "")?
+    assert c2 == 0u8
+    assert out2.contains(VERSION_STR)
+    assert err2.len() == 0u64
+}
+
+test "cli budget exit 0, exit 1, exit 2, and >1 MiB rejection" {
+    let ok_req = "{\"cap_micro_usd\":10000,\"max_steps\":3,\"ops\":[{\"op\":\"reserve\",\"ticket_key\":\"k1\",\"model\":\"dispatch-meter-v1\",\"max_input_tokens\":1000,\"max_output_tokens\":500},{\"op\":\"settle\",\"ticket_key\":\"k1\",\"input_tokens\":500,\"output_tokens\":250}]}"
+    let (c0, out0, err0) = run_cli_case(["budget"], ok_req)?
+    assert c0 == 0u8
+    assert err0.len() == 0u64
+    assert_valid_json(out0.trim())
+    assert out0.contains("\"allowed\":true")
+    assert out0.contains("\"conservation_ok\":true")
+
+    let denied_req = "{\"cap_micro_usd\":100,\"max_steps\":2,\"ops\":[{\"op\":\"reserve\",\"ticket_key\":\"k1\",\"model\":\"dispatch-meter-v1\",\"max_input_tokens\":1000000,\"max_output_tokens\":0}]}"
+    let (c1, out1, err1) = run_cli_case(["budget"], denied_req)?
+    assert c1 == 1u8
+    assert err1.len() == 0u64
+    assert_valid_json(out1.trim())
+    assert out1.contains("\"allowed\":false")
+    assert out1.contains("\"conservation_ok\":true")
+
+    let (c_bad, out_bad, err_bad) = run_cli_case(["budget"], "{bad json")?
+    assert c_bad == 2u8
+    assert_valid_json(out_bad.trim())
+    assert out_bad.contains("\"error\":")
+    assert err_bad.contains("blood-meter error:")
+
+    let (c_unk, out_unk, err_unk) = run_cli_case(["budget"], "{\"cap_micro_usd\":100,\"max_steps\":1,\"ops\":[],\"smuggled_field\":1}")?
+    assert c_unk == 2u8
+    assert_valid_json(out_unk.trim())
+    assert out_unk.contains("\"error\":")
+    assert err_unk.contains("blood-meter error:")
+
+    let (c_over, out_over, err_over) = provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.TestControl.clear_args()
+        std.sys.Env.TestControl.push_arg("budget")
+        let big = std.bytes.Bytes.with_capacity(MAX_INPUT_BYTES + 16u64)
+        for _ in 0u64..(MAX_INPUT_BYTES + 1u64) {
+            big.push_byte(97u8)
+        }
+        std.sys.Stdio.CaptureControl.feed(big.view_of())
+        let code = run_cli(std.os.args())
+        let out = std.sys.Stdio.CaptureControl.stdout_text()?
+        let err = std.sys.Stdio.CaptureControl.stderr_text()?
+        (code, move out, move err)
+    }
+    assert c_over == 2u8
+    assert_valid_json(out_over.trim())
+    assert out_over.contains("exceeds")
+    assert err_over.contains("blood-meter error:")
+}
+
+test "cli retry-check exit 0, exit 1 (#1535), and exit 2" {
+    let safe_get = "{\"http_method\":\"GET\",\"idempotency_key_present\":false,\"failure_kind\":\"broken_pipe\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"CLOSED\",\"consecutive_failures\":0,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":2,\"open_elapsed_ms\":0,\"open_cooldown_ms\":5000}}"
+    let (c0, out0, err0) = run_cli_case(["retry-check"], safe_get)?
+    assert c0 == 0u8
+    assert err0.len() == 0u64
+    assert_valid_json(out0.trim())
+    assert out0.contains("\"decision\":\"RETRY_WITH_BACKOFF\"")
+    assert out0.contains("\"allow_retry\":true")
+
+    let unsafe_put = "{\"http_method\":\"PUT\",\"idempotency_key_present\":false,\"failure_kind\":\"broken_pipe\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"CLOSED\",\"consecutive_failures\":0,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":2,\"open_elapsed_ms\":0,\"open_cooldown_ms\":5000}}"
+    let (c1, out1, err1) = run_cli_case(["retry-check"], unsafe_put)?
+    assert c1 == 1u8
+    assert err1.len() == 0u64
+    assert_valid_json(out1.trim())
+    assert out1.contains("\"decision\":\"DO_NOT_RETRY_UNSAFE\"")
+    assert out1.contains("\"allow_retry\":false")
+
+    let bad_pair = "{\"http_method\":\"GET\",\"idempotency_key_present\":false,\"failure_kind\":\"broken_pipe\",\"http_status\":503,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"CLOSED\",\"consecutive_failures\":0,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":2,\"open_elapsed_ms\":0,\"open_cooldown_ms\":5000}}"
+    let (c2, out2, err2) = run_cli_case(["retry-check"], bad_pair)?
+    assert c2 == 2u8
+    assert_valid_json(out2.trim())
+    assert out2.contains("\"error\":")
+    assert err2.contains("blood-meter error:")
+}
+
+test "cli validate-schema exit 0, exit 1, and exit 2" {
+    let ok_req = "{\"schema\":{\"type\":\"object\",\"required\":[\"a\"],\"properties\":{\"a\":{\"type\":\"integer\"}}},\"instance\":{\"a\":1.0}}"
+    let (c0, out0, err0) = run_cli_case(["validate-schema"], ok_req)?
+    assert c0 == 0u8
+    assert err0.len() == 0u64
+    assert_valid_json(out0.trim())
+    assert out0.contains("\"valid\":true")
+
+    let bad_inst = "{\"schema\":{\"type\":\"integer\"},\"instance\":false}"
+    let (c1, out1, err1) = run_cli_case(["validate-schema"], bad_inst)?
+    assert c1 == 1u8
+    assert err1.len() == 0u64
+    assert_valid_json(out1.trim())
+    assert out1.contains("\"valid\":false")
+
+    let cycle_req = "{\"schema\":{\"$$defs\":{\"loop\":{\"$$ref\":\"#/$$defs/loop\"}},\"not\":{\"$$ref\":\"#/$$defs/loop\"}},\"instance\":1}"
+    let (c2, out2, err2) = run_cli_case(["validate-schema"], cycle_req)?
+    assert c2 == 2u8
+    assert_valid_json(out2.trim())
+    assert out2.contains("\"error\":")
+    assert err2.contains("blood-meter error:")
+}
+
+test "cli gate exit 0, exit 1, and exit 2" {
+    let pass_gate = "{\"budget\":{\"cap_micro_usd\":5000,\"max_steps\":2,\"ops\":[{\"op\":\"charge_direct\",\"model\":\"dispatch-meter-v1\",\"input_tokens\":1000,\"output_tokens\":500}]},\"retry\":{\"http_method\":\"POST\",\"idempotency_key_present\":false,\"failure_kind\":\"none\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"CLOSED\",\"consecutive_failures\":0,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":2,\"open_elapsed_ms\":0,\"open_cooldown_ms\":5000}},\"schema\":{\"schema\":{\"type\":\"object\",\"required\":[\"ok\"],\"properties\":{\"ok\":{\"type\":\"boolean\"}}},\"instance\":{\"ok\":true}}}"
+    let (c0, out0, err0) = run_cli_case(["gate"], pass_gate)?
+    assert c0 == 0u8
+    assert err0.len() == 0u64
+    assert_valid_json(out0.trim())
+    assert out0.contains("\"passed\":true")
+
+    let fail_gate = "{\"budget\":null,\"retry\":{\"http_method\":\"POST\",\"idempotency_key_present\":false,\"failure_kind\":\"none\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"OPEN\",\"consecutive_failures\":3,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":2,\"open_elapsed_ms\":100,\"open_cooldown_ms\":5000}},\"schema\":null}"
+    let (c1, out1, err1) = run_cli_case(["gate"], fail_gate)?
+    assert c1 == 1u8
+    assert err1.len() == 0u64
+    assert_valid_json(out1.trim())
+    assert out1.contains("\"passed\":false")
+    assert out1.contains("\"retry_passed\":false")
+
+    let empty_gate = "{\"budget\":null,\"retry\":null,\"schema\":null}"
+    let (c2, out2, err2) = run_cli_case(["gate"], empty_gate)?
+    assert c2 == 2u8
+    assert_valid_json(out2.trim())
+    assert out2.contains("\"error\":")
+    assert err2.contains("blood-meter error:")
+}
+
+test "cli no-arg mode and unknown or extra args" {
+    let no_args: Vec<str> = Vec.new()
+    let sess_req = "{\"op\":\"validate-schema\",\"schema\":{\"type\":\"string\"},\"instance\":\"ok\"}"
+    let (c0, out0, err0) = run_cli_case(no_args, sess_req)?
+    assert c0 == 0u8
+    assert err0.len() == 0u64
+    assert_valid_json(out0.trim())
+    assert out0.contains("\"valid\":true")
+
+    let (c1, out1, err1) = run_cli_case(no_args, "{\"op\":\"validate-schema\",\"schema\":{\"type\":\"string\"},\"instance\":123}")?
+    assert c1 == 1u8
+    assert err1.len() == 0u64
+    assert_valid_json(out1.trim())
+    assert out1.contains("\"valid\":false")
+
+    let (c_unk, out_unk, err_unk) = run_cli_case(["bogus"], "{}")?
+    assert c_unk == 2u8
+    assert_valid_json(out_unk.trim())
+    assert out_unk.contains("unknown subcommand")
+    assert err_unk.contains("blood-meter error:")
+
+    let (c_ext, out_ext, err_ext) = run_cli_case(["budget", "extra"], "{}")?
+    assert c_ext == 2u8
+    assert_valid_json(out_ext.trim())
+    assert out_ext.contains("\"error\":")
+    assert err_ext.contains("blood-meter error:")
+}
+
+test "cli --session multi-line and oversized line recovery" {
+    let req1 = "{\"op\":\"budget\",\"id\":\"b1\",\"cap_micro_usd\":5000,\"max_steps\":2,\"ops\":[{\"op\":\"charge_direct\",\"model\":\"dispatch-meter-v1\",\"input_tokens\":1000,\"output_tokens\":0}]}"
+    let req2 = "{\"op\":\"retry-check\",\"id\":2,\"http_method\":\"PUT\",\"idempotency_key_present\":false,\"failure_kind\":\"broken_pipe\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"CLOSED\",\"consecutive_failures\":0,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":2,\"open_elapsed_ms\":0,\"open_cooldown_ms\":5000}}"
+    let req3 = "{\"op\":\"validate-schema\",\"id\":\"s3\",\"schema\":{\"type\":\"integer\"},\"instance\":1.0}"
+    let req4 = "{\"op\":\"gate\",\"id\":4,\"budget\":null,\"retry\":null,\"schema\":{\"schema\":{\"type\":\"boolean\"},\"instance\":true}}"
+
+    let big_line = std.bytes.Bytes.with_capacity(MAX_INPUT_BYTES + 2048u64)
+    big_line.push_str(req1)
+    big_line.push_byte(10u8)
+    big_line.push_str("   \n")
+    big_line.push_str("{\"op\":\"validate-schema\",\"schema\":true,\"instance\":\"")
+    for _ in 0u64..(MAX_INPUT_BYTES + 64u64) {
+        big_line.push_byte(120u8)
+    }
+    big_line.push_str("\"}\n")
+    big_line.push_str(req2)
+    big_line.push_byte(10u8)
+    big_line.push_str(req3)
+    big_line.push_byte(10u8)
+    big_line.push_str(req4)
+    big_line.push_byte(10u8)
+
+    let (code, out, err) = provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Env.TestControl.clear_args()
+        std.sys.Env.TestControl.push_arg("--session")
+        std.sys.Stdio.CaptureControl.feed(big_line.view_of())
+        let c = run_cli(std.os.args())
+        let o = std.sys.Stdio.CaptureControl.stdout_text()?
+        let e = std.sys.Stdio.CaptureControl.stderr_text()?
+        (c, move o, move e)
+    }
+    assert code == 0u8
+    assert err.len() == 0u64
+    let lines = out.lines()
+    assert lines.len() == 6u64
+    for i in 0u64..lines.len() {
+        assert_valid_json(lines[i])
+    }
+    assert lines[0u64].contains("\"ok\":true")
+    assert lines[0u64].contains("\"id\":\"b1\"")
+    assert lines[1u64].contains("\"ok\":false")
+    assert lines[1u64].contains("empty session request line")
+    assert lines[2u64].contains("\"ok\":false")
+    assert lines[2u64].contains("\"exit_code\":2")
+    assert lines[2u64].contains("exceeds")
+    assert lines[3u64].contains("\"ok\":false")
+    assert lines[3u64].contains("\"exit_code\":1")
+    assert lines[3u64].contains("\"id\":2")
+    assert lines[3u64].contains("DO_NOT_RETRY_UNSAFE")
+    assert lines[4u64].contains("\"ok\":true")
+    assert lines[4u64].contains("\"id\":\"s3\"")
+    assert lines[5u64].contains("\"ok\":true")
+    assert lines[5u64].contains("\"id\":4")
+}

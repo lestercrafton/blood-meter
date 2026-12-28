@@ -1,0 +1,520 @@
+namespace core
+
+test "linear_reserve_settle_and_release_conservation" {
+    let ledger = new_ledger(1u64, 5000000u64, 5u64)
+    let pricing = default_pricing_table()
+    assert ledger.check_conservation()
+    assert ledger.remaining_micro_usd() == 5000000u64
+
+    let t1 = reserve_budget(mut ledger, "claude-sonnet-4-6", 100000u64, 10000u64, 0u64, pricing)?
+    assert t1.reserved_micro_usd() == 450000u64
+    assert ledger.reserved_micro_usd() == 450000u64
+    assert ledger.remaining_micro_usd() == 4550000u64
+    assert ledger.reserved_steps() == 1u64
+    assert ledger.check_conservation()
+
+    let rec = settle_ticket(mut ledger, move t1, 50000u64, 5000u64, 0u64, pricing, .None)?
+    assert rec.settled_micro_usd == 225000u64
+    assert rec.released_micro_usd == 225000u64
+    assert ledger.reserved_micro_usd() == 0u64
+    assert ledger.spent_micro_usd() == 225000u64
+    assert ledger.remaining_micro_usd() == 4775000u64
+    assert ledger.used_steps() == 1u64
+    assert ledger.remaining_steps() == 4u64
+    assert ledger.check_conservation()
+
+    let t2 = reserve_budget(mut ledger, "gpt-4o-mini", 1000000u64, 500000u64, 0u64, pricing)?
+    assert t2.reserved_micro_usd() == 450000u64
+    let rel = release_ticket(mut ledger, move t2)?
+    assert rel.released_micro_usd == 450000u64
+    assert rel.released_steps == 1u64
+    assert ledger.reserved_micro_usd() == 0u64
+    assert ledger.remaining_micro_usd() == 4775000u64
+    assert ledger.remaining_steps() == 4u64
+    assert ledger.check_conservation()
+}
+
+test "settle_overrun_releases_reservation_and_conserves" {
+    let ledger = new_ledger(7u64, 5000u64, 2u64)
+    let pricing = default_pricing_table()
+    let t = reserve_budget(mut ledger, "claude-sonnet-4-6", 1000u64, 0u64, 0u64, pricing)?
+    assert ledger.reserved_micro_usd() == 3000u64
+    assert ledger.remaining_micro_usd() == 2000u64
+
+    let failed = try {
+        let _ = settle_ticket(mut ledger, move t, 1000000u64, 0u64, 0u64, pricing, .None)?
+        false
+    } catch {
+        MeterError.BudgetExceeded { .. } => true,
+        e => fail e,
+    }
+    assert failed
+    assert ledger.reserved_micro_usd() == 0u64
+    assert ledger.spent_micro_usd() == 0u64
+    assert ledger.remaining_micro_usd() == 5000u64
+    assert ledger.reserved_steps() == 0u64
+    assert ledger.remaining_steps() == 2u64
+    assert ledger.check_conservation()
+}
+
+test "ceil_div_1m_exact_and_overflow_safe" {
+    assert ceil_div_1m(0u64, 3000000u64)? == 0u64
+    assert ceil_div_1m(1u64, 3000000u64)? == 3u64
+    assert ceil_div_1m(1u64, 150000u64)? == 1u64
+    assert ceil_div_1m(1000000u64, 150000u64)? == 150000u64
+    assert ceil_div_1m(1000001u64, 150000u64)? == 150001u64
+
+    let overflowed = try {
+        let _ = ceil_div_1m(std.u64.MAX, 2000000u64)?
+        false
+    } catch {
+        MeterError.Overflow { .. } => true,
+        e => fail e,
+    }
+    assert overflowed
+}
+
+test "budget_simulation_lifecycle_and_policies" {
+    let raw = "{\"cap_micro_usd\":10000,\"max_steps\":3,\"auto_release_open\":false,\"ops\":[{\"op\":\"reserve\",\"ticket_key\":\"k1\",\"model\":\"dispatch-meter-v1\",\"max_input_tokens\":1000,\"max_output_tokens\":500},{\"op\":\"settle\",\"ticket_key\":\"k1\",\"input_tokens\":500,\"output_tokens\":250},{\"op\":\"reserve\",\"ticket_key\":\"k2\",\"model\":\"dispatch-meter-v1\",\"max_input_tokens\":1000,\"max_output_tokens\":0}]}"
+    let rep = eval_budget_bytes(std.bytes.of_str(raw).view_of())?
+    assert !rep.allowed
+    assert rep.unsettled_tickets == 1u64
+    assert rep.conservation_ok
+    assert rep.spent_micro_usd == 750u64
+    assert rep.reserved_micro_usd == 0u64
+    assert rep.remaining_micro_usd == 9250u64
+
+    let raw_auto = "{\"cap_micro_usd\":10000,\"max_steps\":3,\"auto_release_open\":true,\"ops\":[{\"op\":\"reserve\",\"ticket_key\":\"k1\",\"model\":\"dispatch-meter-v1\",\"max_input_tokens\":1000,\"max_output_tokens\":500},{\"op\":\"settle\",\"ticket_key\":\"k1\",\"input_tokens\":500,\"output_tokens\":250},{\"op\":\"reserve\",\"ticket_key\":\"k2\",\"model\":\"dispatch-meter-v1\",\"max_input_tokens\":1000,\"max_output_tokens\":0}]}"
+    let rep2 = eval_budget_bytes(std.bytes.of_str(raw_auto).view_of())?
+    assert rep2.allowed
+    assert rep2.unsettled_tickets == 1u64
+    assert rep2.conservation_ok
+
+    let encoded = std.json.encode(rep2)
+    assert encoded.contains("\"denied_reason\":null")
+}
+
+test "retry_1535_idempotency_and_circuit_breaker" {
+    let cs = CircuitState {
+        state: "CLOSED",
+        consecutive_failures: 0u64,
+        failure_threshold: 3u64,
+        half_open_successes: 0u64,
+        half_open_target: 2u64,
+        open_elapsed_ms: 0u64,
+        open_cooldown_ms: 5000u64,
+    }
+
+    // #1535: PUT on broken_pipe without idempotency key MUST block retry
+    let d_put_unsafe = evaluate_retry(RetryCheckInput {
+        http_method: "PUT",
+        idempotency_key_present: false,
+        failure_kind: "broken_pipe",
+        http_status: 0u64,
+        attempt: 1u64,
+        retry_after_ms: 0u64,
+        circuit_state: cs.clone(),
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_put_unsafe.decision == "DO_NOT_RETRY_UNSAFE"
+    assert !d_put_unsafe.allow_retry
+    assert d_put_unsafe.backoff_ms == 0u64
+    assert !d_put_unsafe.idempotent_safe
+    assert d_put_unsafe.next_circuit_state.consecutive_failures == 1u64
+
+    // PUT with idempotency key IS safe to retry
+    let d_put_safe = evaluate_retry(RetryCheckInput {
+        http_method: "PUT",
+        idempotency_key_present: true,
+        failure_kind: "broken_pipe",
+        http_status: 0u64,
+        attempt: 2u64,
+        retry_after_ms: 1000u64,
+        circuit_state: cs.clone(),
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_put_safe.decision == "RETRY_WITH_BACKOFF"
+    assert d_put_safe.allow_retry
+    assert d_put_safe.backoff_ms == 1000u64
+    assert d_put_safe.idempotent_safe
+
+    // Pre-send safe transport on POST without key IS retryable
+    let d_presend = evaluate_retry(RetryCheckInput {
+        http_method: "POST",
+        idempotency_key_present: false,
+        failure_kind: "connect_refused",
+        http_status: 0u64,
+        attempt: 1u64,
+        retry_after_ms: 0u64,
+        circuit_state: cs.clone(),
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_presend.decision == "RETRY_WITH_BACKOFF"
+    assert d_presend.backoff_ms == 250u64
+
+    // 404 is permanent and does NOT increment consecutive_failures
+    let d_404 = evaluate_retry(RetryCheckInput {
+        http_method: "GET",
+        idempotency_key_present: false,
+        failure_kind: "http_status",
+        http_status: 404u64,
+        attempt: 1u64,
+        retry_after_ms: 0u64,
+        circuit_state: CircuitState { consecutive_failures: 2u64, ..cs.clone() },
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_404.decision == "ABORT_PERMANENT"
+    assert d_404.next_circuit_state.consecutive_failures == 2u64
+
+    // Hitting threshold trips CLOSED -> OPEN
+    let d_trip = evaluate_retry(RetryCheckInput {
+        http_method: "GET",
+        idempotency_key_present: false,
+        failure_kind: "http_status",
+        http_status: 503u64,
+        attempt: 1u64,
+        retry_after_ms: 0u64,
+        circuit_state: CircuitState { consecutive_failures: 2u64, ..cs.clone() },
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_trip.decision == "CIRCUIT_OPEN"
+    assert d_trip.next_circuit_state.state == "OPEN"
+
+    // OPEN cooled -> HALF_OPEN -> CLOSED after half_open_target successes
+    let d_cool = evaluate_retry(RetryCheckInput {
+        http_method: "GET",
+        idempotency_key_present: false,
+        failure_kind: "none",
+        http_status: 0u64,
+        attempt: 1u64,
+        retry_after_ms: 0u64,
+        circuit_state: CircuitState { state: "OPEN", open_elapsed_ms: 5000u64, ..cs.clone() },
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_cool.next_circuit_state.state == "HALF_OPEN"
+
+    let d_close = evaluate_retry(RetryCheckInput {
+        http_method: "GET",
+        idempotency_key_present: false,
+        failure_kind: "none",
+        http_status: 200u64,
+        attempt: 1u64,
+        retry_after_ms: 0u64,
+        circuit_state: CircuitState { state: "HALF_OPEN", half_open_successes: 1u64, ..cs },
+        max_attempts: .None,
+        base_backoff_ms: .None,
+        max_backoff_ms: .None,
+    })?
+    assert d_close.next_circuit_state.state == "CLOSED"
+}
+
+test "json_guard_surrogates_dups_and_canonicalization" {
+    // Reject lone high surrogate, lone low surrogate, inverted pair
+    assert (try { validate_json_strict(std.bytes.of_str("\"\\uD800\"").view_of())?; false } catch { MeterError.InvalidJson { .. } => true, e => fail e })
+    assert (try { validate_json_strict(std.bytes.of_str("\"\\uDC00\"").view_of())?; false } catch { MeterError.InvalidJson { .. } => true, e => fail e })
+    assert (try { validate_json_strict(std.bytes.of_str("\"\\uDC00\\uD800\"").view_of())?; false } catch { MeterError.InvalidJson { .. } => true, e => fail e })
+    // Accept valid surrogate pair
+    validate_json_strict(std.bytes.of_str("\"\\uD83D\\uDE00\"").view_of())?
+    // Reject duplicate keys via unicode escape
+    assert (try { validate_json_strict(std.bytes.of_str("{\"a\":1,\"\\u0061\":2}").view_of())?; false } catch { MeterError.InvalidJson { .. } => true, e => fail e })
+    // Canonical number equivalence
+    assert canonicalize_json_str("1.0")? == "1"
+    assert canonicalize_json_str("-0.0")? == "0"
+    assert canonicalize_json_str("1e2")? == "100"
+    assert canonicalize_json_str("{\"b\":1.0,\"a\":-0.0}")? == "{\"a\":0,\"b\":1}"
+}
+
+test "schema2020_draft_features_and_guards" {
+    // Exact integer vs float distinction (1.0 is integer, 1.5 is not, true is not)
+    let r_int = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"integer\"}").view_of(),
+        std.bytes.of_str("1.0").view_of(),
+    )?
+    assert r_int.valid
+
+    let r_float = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"integer\"}").view_of(),
+        std.bytes.of_str("1.5").view_of(),
+    )?
+    assert !r_float.valid
+
+    let r_bool = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"integer\"}").view_of(),
+        std.bytes.of_str("true").view_of(),
+    )?
+    assert !r_bool.valid
+
+    // multipleOf decimal precision (0.0075 % 0.0001 == 0)
+    let r_mult = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"number\",\"multipleOf\":0.0001}").view_of(),
+        std.bytes.of_str("0.0075").view_of(),
+    )?
+    assert r_mult.valid
+
+    // UTF-8 scalar count for minLength/maxLength
+    let r_utf8 = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"string\",\"minLength\":1,\"maxLength\":1}").view_of(),
+        std.bytes.of_str("\"😀\"").view_of(),
+    )?
+    assert r_utf8.valid
+
+    // Combinator error isolation: passing anyOf leaves 0 errors
+    let r_any = validate_schema_bytes(
+        std.bytes.of_str("{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"integer\"}]}").view_of(),
+        std.bytes.of_str("42").view_of(),
+    )?
+    assert r_any.valid
+    assert r_any.error_count == 0u64
+
+    // Recursive $defs/$ref with valid instance
+    let r_rec = validate_schema_bytes(
+        std.bytes.of_str("{\"$$defs\":{\"node\":{\"type\":\"object\",\"required\":[\"v\"],\"properties\":{\"v\":{\"type\":\"integer\"},\"next\":{\"$$ref\":\"#/$$defs/node\"}}}},\"$$ref\":\"#/$$defs/node\"}").view_of(),
+        std.bytes.of_str("{\"v\":1,\"next\":{\"v\":2}}").view_of(),
+    )?
+    assert r_rec.valid
+
+    // Non-invertible cycle guard: {"not":{"$ref":"#"}} MUST raise SchemaError, NOT return valid=true
+    let cycle_err = try {
+        let _ = validate_schema_bytes(
+            std.bytes.of_str("{\"not\":{\"$$ref\":\"#\"}}").view_of(),
+            std.bytes.of_str("1").view_of(),
+        )?
+        false
+    } catch {
+        MeterError.SchemaError { .. } => true,
+        e => fail e,
+    }
+    assert cycle_err
+
+    // Remote $ref must fail closed with SchemaError
+    let remote_err = try {
+        let _ = validate_schema_bytes(
+            std.bytes.of_str("{\"$$ref\":\"https://example.com/schema.json\"}").view_of(),
+            std.bytes.of_str("{}").view_of(),
+        )?
+        false
+    } catch {
+        MeterError.SchemaError { .. } => true,
+        e => fail e,
+    }
+    assert remote_err
+}
+
+test "gate_and_session_dispatch" {
+    // Preflight circuit OPEN fails gate
+    let gate_open = "{\"retry\":{\"http_method\":\"GET\",\"idempotency_key_present\":false,\"failure_kind\":\"none\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"OPEN\",\"consecutive_failures\":3,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":1,\"open_elapsed_ms\":100,\"open_cooldown_ms\":5000}}}"
+    let out_open = dispatch_gate(std.bytes.of_str(gate_open).view_of())
+    assert out_open.exit_code == 1u8
+
+    // Preflight CLOSED passes gate
+    let gate_ok = "{\"retry\":{\"http_method\":\"GET\",\"idempotency_key_present\":false,\"failure_kind\":\"none\",\"http_status\":0,\"attempt\":1,\"retry_after_ms\":0,\"circuit_state\":{\"state\":\"CLOSED\",\"consecutive_failures\":0,\"failure_threshold\":3,\"half_open_successes\":0,\"half_open_target\":1,\"open_elapsed_ms\":0,\"open_cooldown_ms\":5000}},\"schema\":{\"schema\":{\"type\":\"object\",\"required\":[\"id\"]},\"instance\":{\"id\":1}}}"
+    let out_ok = dispatch_gate(std.bytes.of_str(gate_ok).view_of())
+    assert out_ok.exit_code == 0u8
+
+    // Session line echoes integer id and rejects unknown fields
+    let sess_line = "{\"id\":42,\"op\":\"validate-schema\",\"schema\":{\"type\":\"integer\"},\"instance\":7.0}"
+    let resp = dispatch_session_line(std.bytes.of_str(sess_line).view_of())
+    assert resp.contains("\"ok\":true")
+    assert resp.contains("\"exit_code\":0")
+    assert resp.contains("\"id\":42")
+
+    let sess_smuggle = "{\"id\":43,\"op\":\"validate-schema\",\"schema\":true,\"instance\":1,\"smuggled_field\":1}"
+    let resp_smuggle = dispatch_session_line(std.bytes.of_str(sess_smuggle).view_of())
+    assert resp_smuggle.contains("\"ok\":false")
+    assert resp_smuggle.contains("\"exit_code\":2")
+}
+
+test "prop_budget_conservation_and_no_overflow" (seed: u64) {
+    let t = std.tape.fresh(seed)
+    let cap = t.uint_span(100u64, 5000000u64)
+    let max_steps = t.uint_span(1u64, 16u64)
+    let ledger = new_ledger(1u64, cap, max_steps)
+    let pricing = default_pricing_table()
+    let active: Vec<BudgetTicket> = std.Vec.new_linear()
+    let steps = t.uint_span(1u64, 24u64)
+
+    let unexpected_err = false
+    let i: u64 = 0u64
+    while i < steps && !unexpected_err {
+        assert ledger.check_conservation()
+        let action = t.pick(4u64)
+        if action == 0u64 {
+            let in_t = t.uint_span(0u64, 100000u64)
+            let out_t = t.uint_span(0u64, 50000u64)
+            let _ = try {
+                let tk = reserve_budget(mut ledger, "dispatch-meter-v1", in_t, out_t, 0u64, pricing)?
+                active.push_linear(move tk)
+                true
+            } catch {
+                MeterError.BudgetExceeded { .. } | MeterError.StepCapExceeded { .. } => false,
+                MeterError.InvalidJson { .. } | MeterError.ValidationFailed { .. } | MeterError.Overflow { .. } | MeterError.UnknownModel { .. } | MeterError.InvalidTicket { .. } | MeterError.SchemaError { .. } => {
+                    unexpected_err = true
+                    false
+                },
+            }
+        } else if action == 1u64 && !active.is_empty_linear() {
+            let _ = try {
+                let tk = active.pop_linear()?
+                let in_t = t.uint_span(0u64, 120000u64)
+                let out_t = t.uint_span(0u64, 60000u64)
+                let _ = settle_ticket(mut ledger, move tk, in_t, out_t, 0u64, pricing, .None)?
+                true
+            } catch {
+                std.NotFound { .. } => false,
+                MeterError.BudgetExceeded { .. } | MeterError.StepCapExceeded { .. } => false,
+                MeterError.InvalidJson { .. } | MeterError.ValidationFailed { .. } | MeterError.Overflow { .. } | MeterError.UnknownModel { .. } | MeterError.InvalidTicket { .. } | MeterError.SchemaError { .. } => {
+                    unexpected_err = true
+                    false
+                },
+            }
+        } else if action == 2u64 && !active.is_empty_linear() {
+            let _ = try {
+                let tk = active.pop_linear()?
+                let _ = release_ticket(mut ledger, move tk)?
+                true
+            } catch {
+                std.NotFound { .. } => false,
+                MeterError.InvalidJson { .. } | MeterError.ValidationFailed { .. } | MeterError.Overflow { .. } | MeterError.BudgetExceeded { .. } | MeterError.StepCapExceeded { .. } | MeterError.UnknownModel { .. } | MeterError.InvalidTicket { .. } | MeterError.SchemaError { .. } => {
+                    unexpected_err = true
+                    false
+                },
+            }
+        } else {
+            let in_t = t.uint_span(0u64, 100000u64)
+            let _ = try {
+                let _ = charge_direct(mut ledger, "gpt-4o-mini", in_t, 0u64, 0u64, pricing, .None)?
+                true
+            } catch {
+                MeterError.BudgetExceeded { .. } | MeterError.StepCapExceeded { .. } => false,
+                MeterError.InvalidJson { .. } | MeterError.ValidationFailed { .. } | MeterError.Overflow { .. } | MeterError.UnknownModel { .. } | MeterError.InvalidTicket { .. } | MeterError.SchemaError { .. } => {
+                    unexpected_err = true
+                    false
+                },
+            }
+        }
+        assert ledger.check_conservation()
+        assert ledger.spent_micro_usd() <= cap
+        assert ledger.used_steps() <= max_steps
+        i = i + 1u64
+    }
+
+    std.Vec.drain_with(move active) { move tk =>
+        let _ = try { release_ticket(mut ledger, move tk)? } catch {
+            MeterError.InvalidTicket { .. } | MeterError.Overflow { .. } | MeterError.InvalidJson { .. } | MeterError.ValidationFailed { .. } | MeterError.BudgetExceeded { .. } | MeterError.StepCapExceeded { .. } | MeterError.UnknownModel { .. } | MeterError.SchemaError { .. } => ReleaseReceipt { ticket_id: 0u64, ledger_id: 0u64, model: "", released_micro_usd: 0u64, released_steps: 0u64 },
+        }
+    }
+    assert !unexpected_err
+    assert ledger.check_conservation()
+    assert ledger.reserved_micro_usd() == 0u64
+    assert ledger.reserved_steps() == 0u64
+}
+
+test "prop_retry_1535_safety_and_bounds" (seed: u64) {
+    let t = std.tape.fresh(seed)
+    let methods: [str; 8] = ["GET", "HEAD", "OPTIONS", "TRACE", "POST", "PUT", "PATCH", "DELETE"]
+    let indet_kinds: [str; 5] = ["broken_pipe", "connection_reset", "timeout_after_send", "unexpected_eof", "unknown_transport"]
+    let safe_kinds: [str; 4] = ["connect_refused", "dns_error", "tls_handshake_failed", "pool_closed_before_send"]
+    let states: [str; 3] = ["CLOSED", "OPEN", "HALF_OPEN"]
+
+    let m_idx = t.pick(8u64)
+    let method = methods[m_idx].clone()
+    let has_key = t.bool()
+    let kind_cat = t.pick(4u64)
+    let fkind: str = ""
+    let status: u64 = 0u64
+    if kind_cat == 0u64 {
+        fkind = indet_kinds[t.pick(5u64)].clone()
+    } else if kind_cat == 1u64 {
+        fkind = safe_kinds[t.pick(4u64)].clone()
+    } else if kind_cat == 2u64 {
+        fkind = "http_status"
+        let statuses: [u64; 9] = [400u64, 404u64, 408u64, 429u64, 500u64, 501u64, 502u64, 503u64, 504u64]
+        status = statuses[t.pick(9u64)]
+    } else {
+        fkind = "none"
+        status = if t.bool() { 0u64 } else { 200u64 }
+    }
+
+    let attempt = t.uint_span(1u64, 5u64)
+    let max_att = t.uint_span(1u64, 5u64)
+    let base_ms = t.uint_span(50u64, 500u64)
+    let max_ms = base_ms + t.uint_span(0u64, 30000u64)
+    let ra_ms = t.uint_span(0u64, 15000u64)
+    let st_name = states[t.pick(3u64)].clone()
+    let fthresh = t.uint_span(1u64, 5u64)
+    let cfails = t.uint_span(0u64, 6u64)
+    let htarget = t.uint_span(1u64, 4u64)
+    let hsucc = t.uint_span(0u64, 3u64)
+    let cool = t.uint_span(100u64, 10000u64)
+    let elapsed = t.uint_span(0u64, 12000u64)
+
+    let dec = evaluate_retry(RetryCheckInput {
+        http_method: method,
+        idempotency_key_present: has_key,
+        failure_kind: fkind,
+        http_status: status,
+        attempt,
+        retry_after_ms: ra_ms,
+        circuit_state: CircuitState {
+            state: st_name,
+            consecutive_failures: cfails,
+            failure_threshold: fthresh,
+            half_open_successes: hsucc,
+            half_open_target: htarget,
+            open_elapsed_ms: elapsed,
+            open_cooldown_ms: cool,
+        },
+        max_attempts: .Some(max_att),
+        base_backoff_ms: .Some(base_ms),
+        max_backoff_ms: .Some(max_ms),
+    })?
+
+    assert dec.allow_retry == (dec.decision == "RETRY_WITH_BACKOFF")
+    if !dec.allow_retry {
+        assert dec.backoff_ms == 0u64
+    } else {
+        assert dec.backoff_ms <= max_ms
+    }
+    // #1535 safety invariant: non-idempotent method without key + indeterminate transport NEVER retries
+    if m_idx >= 4u64 && !has_key && kind_cat == 0u64 {
+        assert dec.decision != "RETRY_WITH_BACKOFF"
+    }
+}
+
+test "prop_schema2020_decimal_and_canonical_invariants" (seed: u64) {
+    let t = std.tape.fresh(seed)
+    let n = t.int_span(-100000i64, 100000i64)
+    let int_s = "${n}"
+    let float_s = "${n}.0"
+    assert canonicalize_json_str(int_s)? == canonicalize_json_str(float_s)?
+
+    let r_int = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"integer\"}").view_of(),
+        std.bytes.of_str(float_s).view_of(),
+    )?
+    assert r_int.valid
+
+    let r_const = validate_schema_bytes(
+        std.bytes.of_str("{\"const\":${int_s}}").view_of(),
+        std.bytes.of_str(float_s).view_of(),
+    )?
+    assert r_const.valid
+
+    let r_uniq = validate_schema_bytes(
+        std.bytes.of_str("{\"type\":\"array\",\"uniqueItems\":true}").view_of(),
+        std.bytes.of_str("[${int_s},${float_s}]").view_of(),
+    )?
+    assert !r_uniq.valid
+}

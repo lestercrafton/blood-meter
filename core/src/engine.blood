@@ -1,0 +1,306 @@
+namespace core
+
+pub fn eval_budget_bytes(raw: [u8]) -> BudgetSimReport fails { MeterError } {
+    let req = decode_budget_sim_request(raw)?
+    simulate_budget_ops(req)?
+}
+
+pub fn eval_retry_bytes(raw: [u8]) -> RetryDecision fails { MeterError } {
+    let inp = decode_retry_check_input(raw)?
+    evaluate_retry(inp)?
+}
+
+pub fn eval_schema_bytes(raw: [u8]) -> SchemaValidationReport fails { MeterError } {
+    validate_schema_request_bytes(raw)?
+}
+
+pub fn eval_gate_cursor_ex(root: std.json.Cursor, allow_session_meta: bool) -> GateReport fails { MeterError } {
+    let rk = try { root.kind()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed GateRequest", offset: root.offset() },
+    }
+    if !(rk is .Object) {
+        fail .ValidationFailed { detail: "GateRequest must be a JSON object" }
+    }
+    let seen: u64 = 0u64
+    let budget_report: Option<BudgetSimReport> = .None
+    let retry_decision: Option<RetryDecision> = .None
+    let schema_report: Option<SchemaValidationReport> = .None
+    let budget_passed = true
+    let retry_passed = true
+    let schema_passed = true
+    let reasons: Vec<str> = Vec.new()
+
+    let it = root
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed GateRequest object", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("budget") {
+                    if (seen & 1u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'budget'", offset: it.offset() } }
+                    seen = seen | 1u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad budget field", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        let req = decode_budget_sim_cursor(f.value)?
+                        let rep = simulate_budget_ops(req)?
+                        budget_passed = rep.allowed
+                        if !rep.allowed {
+                            let r = rep.denied_reason.clone() ?? "budget check failed"
+                            reasons.push(r)
+                        }
+                        budget_report = .Some(rep)
+                    }
+                } else if f.key_eq("retry") {
+                    if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'retry'", offset: it.offset() } }
+                    seen = seen | 2u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad retry field", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        let r_in = decode_retry_check_cursor(f.value)?
+                        let is_preflight = r_in.failure_kind == "none" && r_in.http_status == 0u64
+                        let r_dec = evaluate_retry(r_in)?
+                        if is_preflight {
+                            retry_passed = r_dec.next_circuit_state.state != "OPEN"
+                        } else {
+                            retry_passed = r_dec.allow_retry
+                        }
+                        if !retry_passed {
+                            reasons.push(r_dec.reason.clone())
+                        }
+                        retry_decision = .Some(r_dec)
+                    }
+                } else if f.key_eq("schema") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'schema'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    let vk = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad schema field", offset: it.offset() } }
+                    if !(vk is .Null) {
+                        let s_rep = validate_schema_request_cursor(f.value)?
+                        schema_passed = s_rep.valid
+                        if !s_rep.valid {
+                            reasons.push("schema validation failed with ${s_rep.error_count} error(s)")
+                        }
+                        schema_report = .Some(s_rep)
+                    }
+                } else if allow_session_meta && (f.key_eq("op") || f.key_eq("id")) {
+                } else {
+                    fail .ValidationFailed { detail: "unknown field in GateRequest" }
+                }
+            },
+        }
+    }
+
+    if budget_report.is_none() && retry_decision.is_none() && schema_report.is_none() {
+        fail .ValidationFailed { detail: "GateRequest requires at least one non-null section (budget, retry, or schema)" }
+    }
+
+    let passed = budget_passed && retry_passed && schema_passed
+    GateReport {
+        version: SCHEMA_VERSION,
+        passed,
+        budget_passed,
+        retry_passed,
+        schema_passed,
+        budget_report,
+        retry_decision,
+        schema_report,
+        reasons,
+    }
+}
+
+pub fn eval_gate_bytes(raw: [u8]) -> GateReport fails { MeterError } {
+    validate_json_frame_fast(raw)?
+    let root = std.json.Cursor.new(raw)
+    eval_gate_cursor_ex(root, false)?
+}
+
+fn error_json(msg: str) -> str {
+    let w = std.json.Writer.with_capacity(msg.len() + 32u64)
+    w.begin_object()
+    w.field_str("version", SCHEMA_VERSION)
+    w.field_str("error", msg)
+    w.end_object()
+    w.finish()
+}
+
+pub fn dispatch_budget(raw: [u8]) -> DispatchOutcome {
+    let res = try {
+        let rep = eval_budget_bytes(raw)?
+        let code: u8 = if rep.allowed { 0u8 } else { 1u8 }
+        DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }
+    } catch {
+        e => DispatchOutcome { exit_code: 2u8, receipt_json: error_json(e.message()) },
+    }
+    res
+}
+
+pub fn dispatch_retry(raw: [u8]) -> DispatchOutcome {
+    let res = try {
+        let dec = eval_retry_bytes(raw)?
+        let code: u8 = if dec.decision == "RETRY_WITH_BACKOFF" { 0u8 } else { 1u8 }
+        DispatchOutcome { exit_code: code, receipt_json: std.json.encode(dec) }
+    } catch {
+        e => DispatchOutcome { exit_code: 2u8, receipt_json: error_json(e.message()) },
+    }
+    res
+}
+
+pub fn dispatch_validate_schema(raw: [u8]) -> DispatchOutcome {
+    let res = try {
+        let rep = eval_schema_bytes(raw)?
+        let code: u8 = if rep.valid { 0u8 } else { 1u8 }
+        DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }
+    } catch {
+        e => DispatchOutcome { exit_code: 2u8, receipt_json: error_json(e.message()) },
+    }
+    res
+}
+
+pub fn dispatch_gate(raw: [u8]) -> DispatchOutcome {
+    let res = try {
+        let rep = eval_gate_bytes(raw)?
+        let code: u8 = if rep.passed { 0u8 } else { 1u8 }
+        DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }
+    } catch {
+        e => DispatchOutcome { exit_code: 2u8, receipt_json: error_json(e.message()) },
+    }
+    res
+}
+
+struct SessionMeta {
+    op: str,
+    id_raw: Option<str>,
+}
+
+fn parse_session_meta(root: std.json.Cursor) -> SessionMeta fails { MeterError } {
+    let rk = try { root.kind()? } catch {
+        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed session request", offset: root.offset() },
+    }
+    if !(rk is .Object) {
+        fail .ValidationFailed { detail: "session request must be a JSON object" }
+    }
+    let op: Option<str> = .None
+    let id_raw: Option<str> = .None
+    let seen_id = false
+    let it = root
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .InvalidJson { detail: "malformed session request object", offset: it.offset() },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("op") {
+                    if op.is_some() { fail .InvalidJson { detail: "duplicate field 'op'", offset: it.offset() } }
+                    let ok_kind = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad op", offset: it.offset() } }
+                    if !(ok_kind is .Str) {
+                        fail .ValidationFailed { detail: "field 'op' must be a string" }
+                    }
+                    let op_s = try { f.value.as_str()? } catch { std.json.Bad { .. } => fail .ValidationFailed { detail: "invalid op string" } }
+                    op = .Some(op_s)
+                } else if f.key_eq("id") {
+                    if seen_id { fail .InvalidJson { detail: "duplicate field 'id'", offset: it.offset() } }
+                    seen_id = true
+                    let ik = try { f.value.kind()? } catch { std.json.Bad { .. } => fail .InvalidJson { detail: "bad id", offset: it.offset() } }
+                    match ik {
+                        .Null => {},
+                        .Str => {
+                            let s = try { f.value.as_str()? } catch { std.json.Bad { .. } => fail .ValidationFailed { detail: "invalid id string" } }
+                            id_raw = .Some(std.json.encode(s))
+                        },
+                        .Number => {
+                            let n = try { f.value.as_i64()? } catch {
+                                std.json.Bad { .. } => fail .ValidationFailed { detail: "session 'id' number must be a 64-bit integer" },
+                            }
+                            let b = std.bytes.Bytes.with_capacity(24u64)
+                            b.push_i64(n)
+                            let ns = try { b.into_str()? } catch {
+                                std.Malformed { .. } => fail .ValidationFailed { detail: "invalid id encoding" },
+                            }
+                            id_raw = .Some(ns)
+                        },
+                        _ => fail .ValidationFailed { detail: "session 'id' must be a string, integer, or null" },
+                    }
+                } else {
+                }
+            },
+        }
+    }
+    let op_str = match op {
+        .Some(s) => s,
+        .None => fail .ValidationFailed { detail: "session request requires 'op' field" },
+    }
+    SessionMeta { op: op_str, id_raw }
+}
+
+fn dispatch_session_inner(raw: [u8]) -> (DispatchOutcome, Option<str>) fails { MeterError } {
+    validate_json_frame_fast(raw)?
+    let root = std.json.Cursor.new(raw)
+    let meta = parse_session_meta(root)?
+    if meta.op == "budget" {
+        let req = decode_budget_sim_cursor_ex(root, true)?
+        let rep = simulate_budget_ops(req)?
+        let code: u8 = if rep.allowed { 0u8 } else { 1u8 }
+        (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }, meta.id_raw)
+    } else if meta.op == "retry-check" {
+        let inp = decode_retry_check_cursor_ex(root, true)?
+        let dec = evaluate_retry(inp)?
+        let code: u8 = if dec.decision == "RETRY_WITH_BACKOFF" { 0u8 } else { 1u8 }
+        (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(dec) }, meta.id_raw)
+    } else if meta.op == "validate-schema" {
+        let rep = validate_schema_request_cursor_ex(root, true)?
+        let code: u8 = if rep.valid { 0u8 } else { 1u8 }
+        (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }, meta.id_raw)
+    } else if meta.op == "gate" {
+        let rep = eval_gate_cursor_ex(root, true)?
+        let code: u8 = if rep.passed { 0u8 } else { 1u8 }
+        (DispatchOutcome { exit_code: code, receipt_json: std.json.encode(rep) }, meta.id_raw)
+    } else {
+        fail .ValidationFailed { detail: "unknown session op '${meta.op}'" }
+    }
+}
+
+pub fn dispatch_request_bytes(raw: [u8]) -> DispatchOutcome {
+    let res = try {
+        let pair = dispatch_session_inner(raw)?
+        pair.0
+    } catch {
+        e => DispatchOutcome { exit_code: 2u8, receipt_json: error_json(e.message()) },
+    }
+    res
+}
+
+pub fn dispatch_session_line(raw: [u8]) -> str {
+    let res = try {
+        let pair = dispatch_session_inner(raw)?
+        let out = pair.0
+        let w = std.json.Writer.with_capacity(out.receipt_json.len() + 64u64)
+        w.begin_object()
+        w.field_bool("ok", out.exit_code == 0u8)
+        w.field_u64("exit_code", out.exit_code.to_u64())
+        match pair.1 {
+            .Some(id_raw) => {
+                let _ = try { w.field_raw("id", id_raw)? } catch {
+                    std.json.Bad { .. } => w.field_str("id_error", "invalid id"),
+                }
+            },
+            .None => {},
+        }
+        let _ = try { w.field_raw("result", out.receipt_json)? } catch {
+            std.json.Bad { .. } => w.field_str("error", "failed to encode result"),
+        }
+        w.end_object()
+        w.finish()
+    } catch {
+        e => {
+            let w = std.json.Writer.with_capacity(128u64)
+            w.begin_object()
+            w.field_bool("ok", false)
+            w.field_u64("exit_code", 2u64)
+            w.field_str("error", e.message())
+            w.end_object()
+            w.finish()
+        },
+    }
+    res
+}

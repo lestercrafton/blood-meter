@@ -1,0 +1,8 @@
+namespace neg
+
+pub fn leaked_ticket(cap: u64) -> u64 fails { core.MeterError } {
+    let ledger = core.new_ledger(1u64, cap, 2u64)
+    let pricing = core.default_pricing_table()
+    let ticket = core.reserve_budget(mut ledger, "dispatch-meter-v1", 1000u64, 0u64, 0u64, pricing)?
+    ticket.reserved_micro_usd()
+}

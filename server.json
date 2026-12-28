@@ -1,0 +1,11 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lestercrafton/blood-meter",
+  "title": "Blood Meter",
+  "description": "Linear-typed micro-USD budget ledger, #1535 retry guard & Draft 2020-12 JSON Schema gate.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/lestercrafton/blood-meter",
+    "source": "github"
+  }
+}

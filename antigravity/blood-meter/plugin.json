@@ -1,0 +1,14 @@
+{
+  "name": "blood-meter",
+  "displayName": "Blood Meter",
+  "version": "0.1.0",
+  "description": "Overflow-safe integer micro-USD/token budget ledger with compile-time linear BudgetTicket accounting, #1535 idempotent-safe HTTP retry & circuit-breaker engine, and strict JSON Schema Draft 2020-12 conformance validator.",
+  "license": "MIT OR Apache-2.0",
+  "repository": "https://github.com/lestercrafton/blood-meter",
+  "suggestedPrompts": [
+    "Simulate an agent budget ledger with reserve, settle, and release operations in exact integer micro-USD",
+    "Check whether this failed HTTP PUT/POST retry is idempotent-safe under #1535 or blocked by the circuit breaker",
+    "Validate this JSON payload against a strict Draft 2020-12 JSON Schema with exact decimal multipleOf and $ref cycle guards",
+    "Run a combined blood-meter gate across budget cap, circuit preflight, and Draft 2020-12 schema conformance"
+  ]
+}

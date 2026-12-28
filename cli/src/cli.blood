@@ -1,0 +1,355 @@
+namespace cli
+
+pub const MAX_INPUT_BYTES: u64 = core.MAX_INPUT_BYTES
+pub const VERSION_STR: str = "blood-meter 0.1.0 (blood 0.0.21, schema blood-meter/v1)"
+
+priv fn is_all_ascii_ws(raw: [u8]) -> bool {
+    for i in 0u64..raw.len {
+        let b = raw[i]
+        if b != 32u8 && b != 9u8 && b != 10u8 && b != 13u8 {
+            return false
+        }
+    }
+    true
+}
+
+priv fn write_out_buf_line(mut out_buf: std.bytes.Bytes) -> bool needs { std.sys.Stdio } {
+    out_buf.push_byte(10u8)
+    try {
+        std.sys.Stdio.write_out(out_buf.view_of())?
+        true
+    } catch {
+        e => {
+            std.sys.Stdio.eprintln("blood-meter error: stdout write failed: $e")
+            false
+        }
+    }
+}
+
+priv fn write_str_line(text: str, mut out_buf: std.bytes.Bytes) -> bool needs { std.sys.Stdio } {
+    out_buf.clear()
+    out_buf.push_str(text)
+    write_out_buf_line(mut out_buf)
+}
+
+priv fn write_help(mut out_buf: std.bytes.Bytes) -> bool needs { std.sys.Stdio } {
+    out_buf.clear()
+    out_buf.push_str(VERSION_STR)
+    out_buf.push_str("\nUsage:\n")
+    out_buf.push_str("  blood-meter                   Read SessionRequest JSON from stdin, emit unwrapped receipt JSON\n")
+    out_buf.push_str("  blood-meter budget            Read BudgetSimRequest JSON from stdin, emit BudgetSimReport JSON\n")
+    out_buf.push_str("  blood-meter retry-check       Read RetryCheckInput JSON from stdin, emit RetryDecision JSON\n")
+    out_buf.push_str("  blood-meter validate-schema   Read ValidateSchemaRequest JSON from stdin, emit SchemaValidationReport JSON\n")
+    out_buf.push_str("  blood-meter gate              Read GateRequest JSON from stdin, emit GateReport JSON\n")
+    out_buf.push_str("  blood-meter --session         Run persistent NDJSON session loop on stdin/stdout\n")
+    out_buf.push_str("  blood-meter --version         Print version and exit 0\n")
+    out_buf.push_str("  blood-meter --help            Print this usage summary and exit 0\n")
+    out_buf.push_str("Exit codes: 0=allow/valid, 1=denied/invalid/unsafe, 2=malformed/usage/input error")
+    write_out_buf_line(mut out_buf)
+}
+
+priv fn encode_cli_error_into(msg: str, mut out_buf: std.bytes.Bytes) {
+    out_buf.clear()
+    let w = std.json.Writer.with_capacity(msg.len() + 48u64)
+    w.begin_object()
+    w.field_str("version", core.SCHEMA_VERSION)
+    w.field_str("error", msg)
+    w.end_object()
+    out_buf.push_str(w.finish())
+}
+
+priv fn encode_session_error_into(msg: str, mut out_buf: std.bytes.Bytes) {
+    out_buf.clear()
+    let w = std.json.Writer.with_capacity(msg.len() + 48u64)
+    w.begin_object()
+    w.field_bool("ok", false)
+    w.field_u64("exit_code", 2u64)
+    w.field_str("error", msg)
+    w.end_object()
+    out_buf.push_str(w.finish())
+}
+
+priv fn emit_cli_error(msg: str, mut out_buf: std.bytes.Bytes) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("blood-meter error: ${msg}")
+    encode_cli_error_into(msg, mut out_buf)
+    let _ = write_out_buf_line(mut out_buf)
+    2u8
+}
+
+priv fn emit_session_error(msg: str, mut out_buf: std.bytes.Bytes) -> bool needs { std.sys.Stdio } {
+    encode_session_error_into(msg, mut out_buf)
+    write_out_buf_line(mut out_buf)
+}
+
+priv enum ReadInputOutcome {
+    Ready { buf: std.bytes.Bytes },
+    Failed { detail: str },
+}
+
+priv fn is_valid_utf8_bytes(raw: [u8]) -> bool {
+    let n = raw.len
+    let i = std.bytes.find_non_ascii(raw, 0u64, n)
+    while i < n {
+        let b0 = raw[i]
+        if b0 < 128u8 {
+            i = std.bytes.find_non_ascii(raw, i, n)
+        } else if b0 >= 194u8 && b0 <= 223u8 {
+            if i + 1u64 >= n { return false }
+            let b1 = raw[i + 1u64]
+            if b1 < 128u8 || b1 > 191u8 { return false }
+            i = i + 2u64
+        } else if b0 >= 224u8 && b0 <= 239u8 {
+            if i + 2u64 >= n { return false }
+            let b1 = raw[i + 1u64]
+            let b2 = raw[i + 2u64]
+            if b0 == 224u8 && (b1 < 160u8 || b1 > 191u8) { return false }
+            if b0 == 237u8 && (b1 < 128u8 || b1 > 159u8) { return false }
+            if b0 != 224u8 && b0 != 237u8 && (b1 < 128u8 || b1 > 191u8) { return false }
+            if b2 < 128u8 || b2 > 191u8 { return false }
+            i = i + 3u64
+        } else if b0 >= 240u8 && b0 <= 244u8 {
+            if i + 3u64 >= n { return false }
+            let b1 = raw[i + 1u64]
+            let b2 = raw[i + 2u64]
+            let b3 = raw[i + 3u64]
+            if b0 == 240u8 && (b1 < 144u8 || b1 > 191u8) { return false }
+            if b0 == 244u8 && (b1 < 128u8 || b1 > 143u8) { return false }
+            if b0 > 240u8 && b0 < 244u8 && (b1 < 128u8 || b1 > 191u8) { return false }
+            if b2 < 128u8 || b2 > 191u8 || b3 < 128u8 || b3 > 191u8 { return false }
+            i = i + 4u64
+        } else {
+            return false
+        }
+    }
+    true
+}
+
+priv fn read_all_stdin_bounded() -> ReadInputOutcome needs { std.sys.Stdio } {
+    let buf = std.bytes.Bytes.with_capacity(8192u64)
+    loop {
+        if buf.len() > MAX_INPUT_BYTES {
+            return ReadInputOutcome.Failed {
+                detail: "input exceeds ${MAX_INPUT_BYTES} byte limit",
+            }
+        }
+        let read_res = try {
+            std.sys.Stdio.read_in(mut buf)?
+        } catch {
+            e => {
+                return ReadInputOutcome.Failed {
+                    detail: "stdin read failed: $e",
+                }
+            }
+        }
+        if buf.len() > MAX_INPUT_BYTES {
+            return ReadInputOutcome.Failed {
+                detail: "input exceeds ${MAX_INPUT_BYTES} byte limit",
+            }
+        }
+        if read_res == 0u64 {
+            break
+        }
+    }
+    let view = buf.view_of()
+    if is_all_ascii_ws(view) {
+        return ReadInputOutcome.Failed {
+            detail: "empty input on stdin",
+        }
+    }
+    if !is_valid_utf8_bytes(view) {
+        return ReadInputOutcome.Failed {
+            detail: "stdin input is not valid UTF-8",
+        }
+    }
+    ReadInputOutcome.Ready { buf: move buf }
+}
+
+priv fn emit_dispatch_outcome(
+    out: core.DispatchOutcome,
+    mut out_buf: std.bytes.Bytes,
+) -> u8 needs { std.sys.Stdio } {
+    if out.exit_code == 2u8 {
+        std.sys.Stdio.eprintln("blood-meter error: ${out.receipt_json}")
+    }
+    if write_str_line(out.receipt_json, mut out_buf) {
+        out.exit_code
+    } else {
+        2u8
+    }
+}
+
+priv fn run_one_shot_bytes(
+    subcmd: str,
+    raw: [u8],
+    mut out_buf: std.bytes.Bytes,
+) -> u8 needs { std.sys.Stdio } {
+    if subcmd == "budget" {
+        emit_dispatch_outcome(core.dispatch_budget(raw), mut out_buf)
+    } else if subcmd == "retry-check" {
+        emit_dispatch_outcome(core.dispatch_retry(raw), mut out_buf)
+    } else if subcmd == "validate-schema" {
+        emit_dispatch_outcome(core.dispatch_validate_schema(raw), mut out_buf)
+    } else if subcmd == "gate" {
+        emit_dispatch_outcome(core.dispatch_gate(raw), mut out_buf)
+    } else {
+        emit_cli_error("unknown subcommand: ${subcmd}", mut out_buf)
+    }
+}
+
+priv fn trim_cr_end(line_buf: std.bytes.Bytes) -> u64 {
+    let n = line_buf.len()
+    if n > 0u64 && line_buf.byte(n - 1u64) == 13u8 {
+        n - 1u64
+    } else {
+        n
+    }
+}
+
+priv fn process_session_line(
+    line: [u8],
+    mut out_buf: std.bytes.Bytes,
+) -> bool needs { std.sys.Stdio } {
+    if is_all_ascii_ws(line) {
+        return emit_session_error("empty session request line", mut out_buf)
+    }
+    if !is_valid_utf8_bytes(line) {
+        return emit_session_error("session line is not valid UTF-8", mut out_buf)
+    }
+    let resp_line = core.dispatch_session_line(line)
+    write_str_line(resp_line, mut out_buf)
+}
+
+priv fn run_session_loop(mut out_buf: std.bytes.Bytes) -> u8 needs { std.sys.Stdio } {
+    let chunk_buf = std.bytes.Bytes.with_capacity(65536u64)
+    let line_buf = std.bytes.Bytes.with_capacity(65536u64)
+    let oversized: bool = false
+
+    loop {
+        chunk_buf.clear()
+        let n_read = try {
+            std.sys.Stdio.read_in(mut chunk_buf)?
+        } catch {
+            e => {
+                let _ = emit_cli_error("stdin read failed: $e", mut out_buf)
+                return 2u8
+            }
+        }
+        if n_read == 0u64 {
+            if oversized {
+                if !emit_session_error("session line exceeds ${MAX_INPUT_BYTES} byte limit", mut out_buf) {
+                    return 2u8
+                }
+            } else if line_buf.len() > 0u64 {
+                let end_idx = trim_cr_end(line_buf)
+                let wrote_ok = process_session_line(line_buf.view_range(0u64, end_idx), mut out_buf)
+                line_buf.clear()
+                if !wrote_ok {
+                    return 2u8
+                }
+            }
+            break
+        }
+        let chunk_len = chunk_buf.len()
+        let cv = chunk_buf.view_of()
+        let scan_pos: u64 = 0u64
+        while scan_pos < chunk_len {
+            let nl_pos = std.bytes.find_byte(cv, scan_pos, chunk_len, 10u8)
+            if nl_pos < chunk_len {
+                if oversized {
+                    if !emit_session_error("session line exceeds ${MAX_INPUT_BYTES} byte limit", mut out_buf) {
+                        return 2u8
+                    }
+                    line_buf.clear()
+                    oversized = false
+                } else if line_buf.is_empty() {
+                    let seg_len = nl_pos - scan_pos
+                    if seg_len > MAX_INPUT_BYTES {
+                        if !emit_session_error("session line exceeds ${MAX_INPUT_BYTES} byte limit", mut out_buf) {
+                            return 2u8
+                        }
+                    } else {
+                        let end_idx = if seg_len > 0u64 && cv[nl_pos - 1u64] == 13u8 {
+                            nl_pos - 1u64
+                        } else {
+                            nl_pos
+                        }
+                        let wrote_ok = process_session_line(cv[scan_pos..end_idx], mut out_buf)
+                        if !wrote_ok {
+                            return 2u8
+                        }
+                    }
+                } else {
+                    let seg_len = nl_pos - scan_pos
+                    if line_buf.len().saturating_add(seg_len) > MAX_INPUT_BYTES {
+                        line_buf.clear()
+                        if !emit_session_error("session line exceeds ${MAX_INPUT_BYTES} byte limit", mut out_buf) {
+                            return 2u8
+                        }
+                    } else {
+                        if seg_len > 0u64 {
+                            line_buf.push_bytes(cv[scan_pos..nl_pos])
+                        }
+                        let end_idx = trim_cr_end(line_buf)
+                        let wrote_ok = process_session_line(line_buf.view_range(0u64, end_idx), mut out_buf)
+                        line_buf.clear()
+                        if !wrote_ok {
+                            return 2u8
+                        }
+                    }
+                }
+                scan_pos = nl_pos + 1u64
+            } else {
+                if !oversized {
+                    let rem_len = chunk_len - scan_pos
+                    if line_buf.len().saturating_add(rem_len) > MAX_INPUT_BYTES {
+                        oversized = true
+                        line_buf.clear()
+                    } else if rem_len > 0u64 {
+                        line_buf.push_bytes(cv[scan_pos..chunk_len])
+                    }
+                }
+                break
+            }
+        }
+    }
+    0u8
+}
+
+pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
+    let out_buf = std.bytes.Bytes.with_capacity(4096u64)
+    if args.len() == 0u64 {
+        match read_all_stdin_bounded() {
+            .Failed { detail } => return emit_cli_error(detail, mut out_buf),
+            .Ready { buf } => return emit_dispatch_outcome(core.dispatch_request_bytes(buf.view_of()), mut out_buf),
+        }
+    }
+    if args.len() > 1u64 {
+        return emit_cli_error(
+            "expected 0 or 1 argument (budget|retry-check|validate-schema|gate|--session|--help|--version)",
+            mut out_buf,
+        )
+    }
+    let subcmd = args[0u64]
+    if subcmd == "--help" || subcmd == "-h" {
+        if write_help(mut out_buf) { 0u8 } else { 2u8 }
+    } else if subcmd == "--version" || subcmd == "-V" {
+        if write_str_line(VERSION_STR, mut out_buf) { 0u8 } else { 2u8 }
+    } else if subcmd == "--session" {
+        run_session_loop(mut out_buf)
+    } else if subcmd == "budget"
+        || subcmd == "retry-check"
+        || subcmd == "validate-schema"
+        || subcmd == "gate"
+    {
+        match read_all_stdin_bounded() {
+            .Failed { detail } => emit_cli_error(detail, mut out_buf),
+            .Ready { buf } => run_one_shot_bytes(subcmd, buf.view_of(), mut out_buf),
+        }
+    } else {
+        emit_cli_error("unknown subcommand: ${subcmd}", mut out_buf)
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
+    run_cli(std.os.args())
+}

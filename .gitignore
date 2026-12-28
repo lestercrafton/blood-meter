@@ -1,0 +1,25 @@
+# Blood build/store artifacts and compiled binaries
+.blood/
+cli/blood-meter
+core/blood-meter
+*.wasm
+*.profdata
+*.o
+*.a
+*.dylib
+*.so
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Node
+node_modules/
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+*~
