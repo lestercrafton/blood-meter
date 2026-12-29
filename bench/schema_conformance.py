@@ -71,7 +71,10 @@ def build_cases() -> list[ConformanceCase]:
     cases.append(make_case("type_union_accepts_null", "type", "union type [string, null] accepts null", {"type": ["string", "null"]}, None, 0))
     cases.append(make_case("type_union_rejects_bool", "type", "union type [string, integer] rejects false", {"type": ["string", "integer"]}, False, 1))
 
-    # 3. enum & const canonical equality (6)
+    # 3. enum & const canonical equality
+    cases.append(make_case("enum_empty", "enum_const", "empty enum never matches", {"enum": []}, None, 1))
+    cases.append(make_case("enum_empty_not", "enum_const", "not of empty enum matches", {"not": {"enum": []}}, [], 0))
+    cases.append(make_case("enum_not_array", "fail_closed", "enum requires an array", {"enum": {}}, {}, 2))
     cases.append(make_case("enum_canonical_num", "enum_const", "enum [1] matches 1.0 canonically", {"enum": [1, "ok"]}, 1.0, 0))
     cases.append(make_case("enum_bool_zero_sep", "enum_const", "enum [0] rejects false", {"enum": [0]}, False, 1))
     cases.append(make_case("enum_obj_key_order", "enum_const", "enum object matches regardless of key order", {"enum": [{"a": 1, "b": 2}]}, {"b": 2, "a": 1}, 0))
@@ -130,7 +133,31 @@ def build_cases() -> list[ConformanceCase]:
     cases.append(make_case("comb_if_then_else_else_fail", "combinator", "if fails -> else branch fails short string", {"if": {"type": "integer"}, "then": {"minimum": 10}, "else": {"minLength": 3}}, "no", 1))
     cases.append(make_case("comb_then_without_if_ignored", "combinator", "then/else ignored when if is absent", {"then": False, "else": False}, 42, 0))
 
-    # 9. $defs / $ref & JSON Pointer escaping (6)
+    # 9. $defs / $ref & JSON Pointer escaping
+    for suffix, key, fragment in [
+        ("utf8_plus", "café+x", "#/$defs/caf%c3%A9+x"),
+        ("quote_percent", 'a"%b', "#/$defs/a%22%25b"),
+        ("separators", "a/b~", "#%2F$defs%2fa%7E1b%7e0"),
+    ]:
+        schema = {"$defs": {key: {"type": "boolean"}}, "$ref": fragment}
+        cases.append(make_case(f"ref_{suffix}_valid", "defs_ref", "decoded reference matches", schema, True, 0))
+        cases.append(make_case(f"ref_{suffix}_invalid", "defs_ref", "decoded target applies", schema, 1, 1))
+    cases.append(make_case(
+        "ref_once", "defs_ref", "decode exactly one layer of percent escapes",
+        {"$defs": {"%41": True, "A": False}, "$ref": "#/$defs/%2541"}, 0, 0,
+    ))
+    for suffix, token in [
+        ("short", "%A"), ("bad_hex", "%xx"), ("bad_utf8", "%C0%80"),
+        ("bad_tilde", "%7E2"), ("surrogate", "%ED%A0%80"),
+    ]:
+        cases.append(make_case(
+            f"ref_{suffix}", "fail_closed", "invalid fragment cannot match a literal key",
+            {"$defs": {token: True}, "$ref": "#/$defs/" + token}, 0, 2,
+        ))
+    cases.append(make_case(
+        "ref_no_encoded_hash", "fail_closed", "fragment delimiter must be literal",
+        {"$defs": {"a": True}, "$ref": "%23/$defs/a"}, 0, 2,
+    ))
     cases.append(make_case(
         "ref_defs_pass", "defs_ref", "$defs/$ref resolves local definition",
         {"$defs": {"pos": {"type": "integer", "minimum": 1}}, "type": "object", "required": ["qty"], "properties": {"qty": {"$ref": "#/$defs/pos"}}},

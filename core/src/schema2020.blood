@@ -1421,8 +1421,9 @@ priv fn resolve_ref_target(mut doc: SchemaDoc, base_uri: str, ref_str: str) -> (
         }
     }
 
-    if frag.byte(0u64) == 47u8 { // JSON Pointer fragment (#/...)
-        let norm_ptr = normalize_pointer_fragment(frag)?
+    let dec_frag = percent_decode_uri(frag)?
+    if dec_frag.byte(0u64) == 47u8 { // JSON Pointer fragment (#/... or #%2F...)
+        let norm_ptr = normalize_pointer_fragment(dec_frag)?
         let lookup_key = "${target_base}#${norm_ptr}"
         match doc.ptr_to_id.lookup(lookup_key) {
             .Some(tid) => return (tid, ""),

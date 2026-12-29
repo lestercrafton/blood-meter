@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes apply to the current `blood-meter` `0.1.x` release line and the `blood-meter/v1` wire contract.
+Security fixes apply to the current `blood-meter` `0.3.x` release line and the `blood-meter/v1` wire contract.
 
 ## Threat Model & Architecture
 
