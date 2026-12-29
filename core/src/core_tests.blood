@@ -574,9 +574,34 @@ test "v020 draft2020 keywords contains propertyNames dependents unevaluated" {
     )?
     assert !r_uei_bad.valid
 
-    let pat_failed = try {
+    // pattern & patternProperties (pure-Blood Thompson NFA)
+    let r_pat_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"pattern\":\"^a+$$\"}").view_of(),
+        std.bytes.of_str("\"aaa\"").view_of(),
+    )?
+    assert r_pat_ok.valid
+
+    let r_pat_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"pattern\":\"^a+$$\"}").view_of(),
+        std.bytes.of_str("\"bbb\"").view_of(),
+    )?
+    assert !r_pat_bad.valid
+
+    let r_pp_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"patternProperties\":{\"^x_\":{\"type\":\"integer\"}},\"additionalProperties\":false}").view_of(),
+        std.bytes.of_str("{\"x_1\":42}").view_of(),
+    )?
+    assert r_pp_ok.valid
+
+    let r_pp_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"patternProperties\":{\"^x_\":{\"type\":\"integer\"}},\"additionalProperties\":false}").view_of(),
+        std.bytes.of_str("{\"y_1\":42}").view_of(),
+    )?
+    assert !r_pp_bad.valid
+
+    let bad_regex_failed = try {
         let _ = validate_schema_bytes(
-            std.bytes.of_str("{\"pattern\":\"^a\"}").view_of(),
+            std.bytes.of_str("{\"pattern\":\"[unclosed\"}").view_of(),
             std.bytes.of_str("\"abc\"").view_of(),
         )?
         false
@@ -590,7 +615,27 @@ test "v020 draft2020 keywords contains propertyNames dependents unevaluated" {
         | MeterError.UnknownModel { .. }
         | MeterError.InvalidTicket { .. } => false,
     }
-    assert pat_failed
+    assert bad_regex_failed
+
+    // Empty enum [] is valid schema matching no instance
+    let r_empty_enum = validate_schema_bytes(
+        std.bytes.of_str("{\"enum\":[]}").view_of(),
+        std.bytes.of_str("1").view_of(),
+    )?
+    assert !r_empty_enum.valid
+
+    // Embedded $id + $anchor + $dynamicRef / $dynamicAnchor
+    let r_dyn_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"$$id\":\"https://example.com/root\",\"$$defs\":{\"item\":{\"$$dynamicAnchor\":\"elem\",\"type\":\"string\"},\"list\":{\"$$id\":\"list\",\"type\":\"array\",\"items\":{\"$$dynamicRef\":\"#elem\"},\"$$defs\":{\"elem\":{\"$$dynamicAnchor\":\"elem\",\"type\":\"integer\"}}}},\"$$ref\":\"list\"}").view_of(),
+        std.bytes.of_str("[\"a\",\"b\"]").view_of(),
+    )?
+    assert r_dyn_ok.valid
+
+    let r_dyn_bad = validate_schema_bytes(
+        std.bytes.of_str("{\"$$id\":\"https://example.com/root\",\"$$defs\":{\"item\":{\"$$dynamicAnchor\":\"elem\",\"type\":\"string\"},\"list\":{\"$$id\":\"list\",\"type\":\"array\",\"items\":{\"$$dynamicRef\":\"#elem\"},\"$$defs\":{\"elem\":{\"$$dynamicAnchor\":\"elem\",\"type\":\"integer\"}}}},\"$$ref\":\"list\"}").view_of(),
+        std.bytes.of_str("[1,2]").view_of(),
+    )?
+    assert !r_dyn_bad.valid
 
     let r_schema_ok = validate_schema_bytes(
         std.bytes.of_str("{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"integer\"}").view_of(),

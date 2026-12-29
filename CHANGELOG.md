@@ -2,6 +2,26 @@
 
 All notable changes to `blood-meter` are documented here. Format follows Keep a Changelog; versioning follows SemVer (pre-alpha `0.x`).
 
+## [0.4.0] — 2026-12-28
+
+### Added
+- **Pure-Blood Linear-Time Thompson NFA Regex Engine (`core/src/regex_nfa.blood`)**: ReDoS-proof (`MAX_NFA_STATES = 4096`, `MAX_REGEX_REPEAT = 256`), `caps: []`, zero `unsafe`, supporting ECMA-262 literals (incl. UTF-8/Unicode), `.`, `^`/`$`, `[...]`/`[^...]`, `(...)`/`(?:...)`, `|`, `*`/`+`/`?`/`{m,n}` (greedy & non-greedy), `\d`/`\w`/`\s`, `\xHH`/`\uHHHH`/`\u{...}`, and `\p{Letter}`/`\p{L}` (`\P{...}`). Enabled `pattern` and `patternProperties` (interacting cleanly with `properties`, `additionalProperties`, and `unevaluatedProperties`).
+- **Pure-Blood RFC 3986 URI & JSON Pointer Module (`core/src/uri.blood`)**: relative URI resolution with dot-segment removal, non-hierarchical URN handling, `%XX` percent-decoding, JSON Pointer fragment normalization (`~1`/`~0`), and plain-name anchor validation.
+- **Full Draft 2020-12 Core Resolution (`core/src/schema2020.blood`, `core/src/engine.blood`)**:
+  - Embedded `$id`, `$anchor`, `$dynamicAnchor`, and `$dynamicRef` (Draft 2020-12 bookend rule + runtime `dyn_scopes` stack).
+  - `$vocabulary` metaschema gating (respects disabled validation vocabulary; rejects unknown required vocabularies).
+  - Optional inline `"external_schemas"` registry on `validate-schema`, `gate`, and `register-schema` (zero network access; unregistered remote URIs still fail closed).
+  - Empty `enum: []` (valid schema matching no instance) and lazy `$ref` compilation into unknown/non-applicator keywords.
+- **Apples-to-Apples Official Suite Wiring (`bench/run_official_suite.py`)**: Wired `externalSchemas` uniformly into `blood-meter`, Node `ajv 8.21.0`, and Python `jsonschema 4.26.0`.
+
+### Changed
+- **Official `JSON-Schema-Test-Suite` Draft 2020-12 Core (`5010d028b8ad`, `1,262` cases)**:
+  - **`blood_meter_v040`**: **`1,262/1,262` PASS (`100.00%`), `0` FAIL, `0` UNSUP** (up from `948` in `v0.1.0`, `1,020` in `v0.2.0`, `1,015` in `v0.3.0`).
+  - `python_jsonschema_2020` (`4.26.0`, with `externalSchemas`): `1,252/1,262` (`99.21%`), `4` FAIL, `6` UNSUP.
+  - `ajv_2020` (`8.21.0`, with `externalSchemas`): `1,188/1,262` (`94.14%`), `44` FAIL, `30` UNSUP.
+- **3-Trial Interleaved Peer Bench (`500` nested schemas, live `blood 0.0.25`)**: **`blood_session_cached` `7.89 ms`, `63,356.3 ops/s`, `p50 0.0106 ms`, `p95 0.0142 ms`, `2,400 KB` RSS** (`2.23×` inline Blood, `1.54×` faster / `9.7×` less RAM vs `py_jsonschema_compiled`, `233.5×` faster / `48.1×` less RAM vs `ajv_fresh`; in-proc V8 JIT `ajv_compiled` is `11.8×` faster at `12.3×` more RAM).
+- Bumped version to `0.4.0` across manifests, `mcp_stdio.py`, `cli.blood`, and Agensi zip (`agensi/blood-meter-skill-v0.4.0.zip`).
+
 ## [0.3.0] — 2026-12-28
 
 ### Changed

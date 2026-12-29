@@ -1,9 +1,21 @@
 namespace core
 
 pub const MAX_CACHED_SCHEMAS: u64 = 64u64
+pub const DRAFT_2020_12_META_HTTPS: str = "https://json-schema.org/draft/2020-12/schema"
+pub const DRAFT_2020_12_META_HTTP: str = "http://json-schema.org/draft/2020-12/schema"
+pub const DRAFT_2020_12_VOCAB_CORE: str = "https://json-schema.org/draft/2020-12/vocab/core"
+pub const DRAFT_2020_12_VOCAB_APPLICATOR: str = "https://json-schema.org/draft/2020-12/vocab/applicator"
+pub const DRAFT_2020_12_VOCAB_UNEVAL: str = "https://json-schema.org/draft/2020-12/vocab/unevaluated"
+pub const DRAFT_2020_12_VOCAB_VALIDATION: str = "https://json-schema.org/draft/2020-12/vocab/validation"
+pub const DRAFT_2020_12_VOCAB_META: str = "https://json-schema.org/draft/2020-12/vocab/meta-data"
+pub const DRAFT_2020_12_VOCAB_FMT_ANN: str = "https://json-schema.org/draft/2020-12/vocab/format-annotation"
+pub const DRAFT_2020_12_VOCAB_FMT_ASSERT: str = "https://json-schema.org/draft/2020-12/vocab/format-assertion"
+pub const DRAFT_2020_12_VOCAB_CONTENT: str = "https://json-schema.org/draft/2020-12/vocab/content"
 
 struct SchemaNode {
     schema_path: str,
+    resource_uri: str,
+    validation_enabled: bool,
     is_bool: Option<bool>,
     has_type: bool,
     type_mask: u8,
@@ -11,6 +23,10 @@ struct SchemaNode {
     const_canon: str,
     has_enum: bool,
     enum_canons: Vec<str>,
+    has_pattern: bool,
+    pattern_prog: Option<RegexProg>,
+    pat_prop_progs: Vec<RegexProg>,
+    pat_prop_nodes: Vec<u64>,
     required: Vec<str>,
     prop_keys: Vec<str>,
     prop_nodes: Vec<u64>,
@@ -53,18 +69,41 @@ struct SchemaNode {
     then_node: Option<u64>,
     else_node: Option<u64>,
     ref_target: Option<u64>,
+    dyn_ref_static_target: Option<u64>,
+    dyn_ref_anchor: Option<str>,
 }
 
 struct PendingRef {
     node_id: u64,
+    base_uri: str,
     ref_str: str,
+}
+
+@derive(Copy)
+struct MetaschemaVocab {
+    validation_enabled: bool,
+    has_unknown_required: bool,
+}
+
+struct RawSubEntry {
+    raw_json: str,
+    resource_uri: str,
+    ptr_in_res: str,
+    validation_enabled: bool,
 }
 
 pub struct SchemaDoc {
     priv nodes: Vec<SchemaNode>,
-    priv path_to_id: Map<str, u64>,
+    priv uri_to_id: Map<str, u64>,
+    priv ptr_to_id: Map<str, u64>,
+    priv anchor_to_id: Map<str, u64>,
+    priv dyn_anchor_to_id: Map<str, u64>,
+    priv raw_subschemas: Map<str, RawSubEntry>,
+    priv metaschemas: Map<str, MetaschemaVocab>,
     priv pending_refs: Vec<PendingRef>,
+    priv pending_dyn_refs: Vec<PendingRef>,
     priv has_refs: bool,
+    priv has_dyn_refs: bool,
     priv has_uneval: bool,
 }
 
@@ -116,7 +155,7 @@ struct EvalAnn {
     eval_item_idxs: Vec<u64>,
 }
 
-fn empty_ann() -> EvalAnn {
+priv fn empty_ann() -> EvalAnn {
     EvalAnn {
         eval_props: Vec.new(),
         eval_all_props: false,
@@ -126,7 +165,7 @@ fn empty_ann() -> EvalAnn {
     }
 }
 
-fn mark_ann_prop(mut ann: EvalAnn, key: str) {
+priv fn mark_ann_prop(mut ann: EvalAnn, key: str) {
     if ann.eval_all_props {
         return
     }
@@ -135,14 +174,14 @@ fn mark_ann_prop(mut ann: EvalAnn, key: str) {
     }
 }
 
-fn has_ann_prop(ann: EvalAnn, key: str) -> bool {
+priv fn has_ann_prop(ann: EvalAnn, key: str) -> bool {
     if ann.eval_all_props {
         return true
     }
     ann.eval_props.contains(key)
 }
 
-fn mark_ann_item_idx(mut ann: EvalAnn, idx: u64) {
+priv fn mark_ann_item_idx(mut ann: EvalAnn, idx: u64) {
     if ann.eval_all_items || idx < ann.eval_items_prefix {
         return
     }
@@ -151,14 +190,14 @@ fn mark_ann_item_idx(mut ann: EvalAnn, idx: u64) {
     }
 }
 
-fn has_ann_item_idx(ann: EvalAnn, idx: u64) -> bool {
+priv fn has_ann_item_idx(ann: EvalAnn, idx: u64) -> bool {
     if ann.eval_all_items || idx < ann.eval_items_prefix {
         return true
     }
     ann.eval_item_idxs.contains(idx)
 }
 
-fn merge_ann(mut dst: EvalAnn, src: EvalAnn) {
+priv fn merge_ann(mut dst: EvalAnn, src: EvalAnn) {
     if src.eval_all_props {
         dst.eval_all_props = true
     } else if !dst.eval_all_props {
@@ -178,9 +217,11 @@ fn merge_ann(mut dst: EvalAnn, src: EvalAnn) {
     }
 }
 
-fn empty_schema_node(schema_path: str) -> SchemaNode {
+priv fn empty_schema_node(schema_path: str, resource_uri: str, validation_enabled: bool) -> SchemaNode {
     SchemaNode {
         schema_path: schema_path.clone(),
+        resource_uri: resource_uri.clone(),
+        validation_enabled,
         is_bool: .None,
         has_type: false,
         type_mask: 0u8,
@@ -188,6 +229,10 @@ fn empty_schema_node(schema_path: str) -> SchemaNode {
         const_canon: "",
         has_enum: false,
         enum_canons: Vec.new(),
+        has_pattern: false,
+        pattern_prog: .None,
+        pat_prop_progs: Vec.new(),
+        pat_prop_nodes: Vec.new(),
         required: Vec.new(),
         prop_keys: Vec.new(),
         prop_nodes: Vec.new(),
@@ -230,69 +275,47 @@ fn empty_schema_node(schema_path: str) -> SchemaNode {
         then_node: .None,
         else_node: .None,
         ref_target: .None,
+        dyn_ref_static_target: .None,
+        dyn_ref_anchor: .None,
     }
 }
 
-fn escape_json_pointer(s: str) -> str {
-    let n = s.len()
-    let needs_esc = false
-    let i: u64 = 0u64
-    while i < n {
-        let b = s.byte(i)
-        if b == 126u8 || b == 47u8 {
-            needs_esc = true
-            break
-        }
-        i = i + 1u64
-    }
-    if !needs_esc {
-        return s.clone()
-    }
-    let out = std.bytes.Bytes.with_capacity(n + 4u64)
-    let j: u64 = 0u64
-    while j < n {
-        let b = s.byte(j)
-        if b == 126u8 {
-            out.push_str("~0")
-        } else if b == 47u8 {
-            out.push_str("~1")
-        } else {
-            out.push_byte(b)
-        }
-        j = j + 1u64
-    }
-    try { out.into_str()? } catch {
-        std.Malformed { .. } => s.clone(),
-    }
+priv fn escape_json_pointer(s: str) -> str {
+    escape_ptr_token(s)
 }
 
-fn validate_json_pointer_fragment(ptr: str) fails { MeterError } {
-    if ptr == "#" {
-        return
-    }
-    if !ptr.starts_with("#/") {
-        fail .SchemaError { detail: "unsupported or invalid $$ref '${ptr}': only local JSON Pointers (# or #/...) are supported" }
-    }
-    let bytes = std.bytes.of_str(ptr)
-    let n = bytes.len()
-    let i: u64 = 2u64
-    while i < n {
-        if bytes[i] == 126u8 {
-            if i + 1u64 >= n {
-                fail .SchemaError { detail: "invalid JSON Pointer escape at end of '${ptr}'" }
-            }
-            let nxt = bytes[i + 1u64]
-            if nxt != 48u8 && nxt != 49u8 {
-                fail .SchemaError { detail: "invalid JSON Pointer escape in '${ptr}'" }
-            }
-            i = i + 2u64
-        } else {
-            i = i + 1u64
-        }
-    }
+priv fn is_known_vocab(uri: str) -> bool {
+    uri == DRAFT_2020_12_VOCAB_CORE
+        || uri == DRAFT_2020_12_VOCAB_APPLICATOR
+        || uri == DRAFT_2020_12_VOCAB_UNEVAL
+        || uri == DRAFT_2020_12_VOCAB_VALIDATION
+        || uri == DRAFT_2020_12_VOCAB_META
+        || uri == DRAFT_2020_12_VOCAB_FMT_ANN
+        || uri == DRAFT_2020_12_VOCAB_FMT_ASSERT
+        || uri == DRAFT_2020_12_VOCAB_CONTENT
 }
 
-fn type_bit_for_name(name: str) -> u8 fails { MeterError } {
+priv fn is_standard_2020_meta(uri: str) -> bool {
+    uri == DRAFT_2020_12_META_HTTPS || uri == DRAFT_2020_12_META_HTTP
+}
+
+priv fn is_annotation_only_kw(k: str) -> bool {
+    k == "title"
+        || k == "description"
+        || k == "default"
+        || k == "examples"
+        || k == "$$comment"
+        || k == "readOnly"
+        || k == "writeOnly"
+        || k == "deprecated"
+        || k == "$$vocabulary"
+        || k == "format"
+        || k == "contentEncoding"
+        || k == "contentMediaType"
+        || k == "contentSchema"
+}
+
+priv fn type_bit_for_name(name: str) -> u8 fails { MeterError } {
     if name == "null" {
         1u8
     } else if name == "boolean" {
@@ -312,117 +335,373 @@ fn type_bit_for_name(name: str) -> u8 fails { MeterError } {
     }
 }
 
-fn parse_schema_nonneg_int(c: std.json.Cursor, kw: str) -> u64 fails { MeterError } {
+priv fn parse_schema_nonneg_int(c: std.json.Cursor, kw: str) -> u64 fails { MeterError } {
     let k = try { c.kind()? } catch {
-        std.json.Bad { .. } => fail .SchemaError { detail: "malformed value for '${kw}'" },
+        std.json.Bad { .. } => fail .SchemaError { detail: "invalid value for ${kw}" },
     }
     if !(k is .Number) {
-        fail .SchemaError { detail: "keyword '${kw}' must be a non-negative integer" }
+        fail .SchemaError { detail: "${kw} must be a non-negative integer" }
     }
     let raw = try { c.raw()? } catch {
-        std.json.Bad { .. } => fail .SchemaError { detail: "invalid number for '${kw}'" },
+        std.json.Bad { .. } => fail .SchemaError { detail: "invalid number for ${kw}" },
     }
-    let dec = parse_decimal_raw(raw)?
-    if dec.neg || !dec.is_integer() {
-        fail .SchemaError { detail: "keyword '${kw}' must be a non-negative integer" }
+    let d = parse_decimal_raw(raw)?
+    if d.neg || !d.is_integer() {
+        fail .SchemaError { detail: "${kw} must be a non-negative integer" }
     }
-    if dec.digits.is_empty() {
+    // Check if integer value fits in u64 (for very large limits, clamp? Spec says non-neg int)
+    if d.digits.is_empty() || (d.digits.len() == 1u64 && d.digits[0u64] == 0u8) {
         return 0u64
     }
-    if dec.exp10 > 20i64 || (dec.digits.len().to_i64() + dec.exp10) > 20i64 {
-        fail .SchemaError { detail: "keyword '${kw}' exceeds u64 range" }
+    let total_len = d.digits.len().to_i64() + d.exp10
+    if total_len > 20i64 {
+        fail .SchemaError { detail: "${kw} exceeds u64 range" }
     }
     let acc: u64 = 0u64
-    for dig in dec.digits {
+    let i: i64 = 0i64
+    while i < total_len {
+        let iu = i.to_u64()
+        let digit: u64 = if iu < d.digits.len() {
+            d.digits[iu].to_u64()
+        } else {
+            0u64
+        }
         let m = try { std.u64.checked_mul(acc, 10u64)? } catch {
-            std.Overflow { .. } => fail .SchemaError { detail: "keyword '${kw}' exceeds u64 range" },
+            std.Overflow { .. } => fail .SchemaError { detail: "${kw} overflows u64" },
         }
-        acc = try { std.u64.checked_add(m, dig.to_u64())? } catch {
-            std.Overflow { .. } => fail .SchemaError { detail: "keyword '${kw}' exceeds u64 range" },
+        let next = try { std.u64.checked_add(m, digit)? } catch {
+            std.Overflow { .. } => fail .SchemaError { detail: "${kw} overflows u64" },
         }
-    }
-    let z: i64 = 0i64
-    while z < dec.exp10 {
-        acc = try { std.u64.checked_mul(acc, 10u64)? } catch {
-            std.Overflow { .. } => fail .SchemaError { detail: "keyword '${kw}' exceeds u64 range" },
-        }
-        z = z + 1i64
+        acc = next
+        i = i + 1i64
     }
     acc
 }
 
-fn parse_schema_number(c: std.json.Cursor, kw: str) -> DecimalRepr fails { MeterError } {
+priv fn parse_schema_number(c: std.json.Cursor, kw: str) -> DecimalRepr fails { MeterError } {
     let k = try { c.kind()? } catch {
-        std.json.Bad { .. } => fail .SchemaError { detail: "malformed value for '${kw}'" },
+        std.json.Bad { .. } => fail .SchemaError { detail: "invalid value for ${kw}" },
     }
     if !(k is .Number) {
-        fail .SchemaError { detail: "keyword '${kw}' must be a number" }
+        fail .SchemaError { detail: "${kw} must be a number" }
     }
     let raw = try { c.raw()? } catch {
-        std.json.Bad { .. } => fail .SchemaError { detail: "invalid number for '${kw}'" },
+        std.json.Bad { .. } => fail .SchemaError { detail: "invalid number for ${kw}" },
     }
     parse_decimal_raw(raw)?
 }
 
-fn parse_str_array(c: std.json.Cursor, kw: str, schema_path: str, reject_dups: bool) -> Vec<str> fails { MeterError } {
-    let rk = try { c.kind()? } catch {
+priv fn parse_str_array(c: std.json.Cursor, kw: str, schema_path: str, reject_dups: bool) -> Vec<str> fails { MeterError } {
+    let k = try { c.kind()? } catch {
         std.json.Bad { .. } => fail .SchemaError { detail: "invalid ${kw} at ${schema_path}" },
     }
-    if !(rk is .Array) {
+    if !(k is .Array) {
         fail .SchemaError { detail: "${kw} must be an array at ${schema_path}" }
     }
-    let rit = c
-    let items: Vec<str> = Vec.new()
+    let out: Vec<str> = Vec.new()
     let seen: Set<str> = Set.new()
+    let it = c
     loop {
-        let re_opt = try { rit.next_elem()? } catch {
-            std.json.Bad { .. } => fail .SchemaError { detail: "malformed ${kw} array" },
+        let e_opt = try { it.next_elem()? } catch {
+            std.json.Bad { .. } => fail .SchemaError { detail: "malformed ${kw} array at ${schema_path}" },
         }
-        match re_opt {
+        match e_opt {
             .None => break,
-            .Some(re) => {
-                let ek = try { re.kind()? } catch {
-                    std.json.Bad { .. } => fail .SchemaError { detail: "bad ${kw} element" },
+            .Some(elem) => {
+                let ek = try { elem.kind()? } catch {
+                    std.json.Bad { .. } => fail .SchemaError { detail: "invalid element in ${kw} at ${schema_path}" },
                 }
                 if !(ek is .Str) {
                     fail .SchemaError { detail: "${kw} elements must be strings at ${schema_path}" }
                 }
-                let rs = try { re.as_str()? } catch {
-                    std.json.Bad { .. } => fail .SchemaError { detail: "bad ${kw} string" },
+                let rs = try { elem.as_str()? } catch {
+                    std.json.Bad { .. } => fail .SchemaError { detail: "invalid string in ${kw} at ${schema_path}" },
                 }
                 if reject_dups && !seen.insert(rs.clone()) {
                     fail .SchemaError { detail: "duplicate ${kw} property '${rs}' at ${schema_path}" }
                 }
-                items.push(rs)
+                out.push(rs)
             },
         }
     }
-    items
+    out
 }
 
-fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str, depth: u64) -> u64 fails { MeterError } {
+priv struct NodeScope {
+    res_uri: str,
+    ptr_in_res: str,
+    parent_uri: str,
+    ptr_in_parent: str,
+}
+
+priv fn index_raw_subschemas(
+    mut doc: SchemaDoc,
+    c: std.json.Cursor,
+    scope: NodeScope,
+    val_enabled: bool,
+    depth: u64,
+) fails { MeterError } {
+    if depth > MAX_SCHEMA_DEPTH {
+        return
+    }
+    let res_uri = scope.res_uri
+    let ptr_in_res = scope.ptr_in_res
+    let parent_uri = scope.parent_uri
+    let ptr_in_parent = scope.ptr_in_parent
+    let raw_bytes = try { c.raw()? } catch {
+        std.json.Bad { .. } => fail .SchemaError { detail: "malformed unknown keyword value at ${ptr_in_res}" },
+    }
+    let raw = try { std.text.from_utf8_slice(raw_bytes)? } catch {
+        std.Malformed { .. } => fail .SchemaError { detail: "invalid UTF-8 in unknown keyword value at ${ptr_in_res}" },
+    }
+    let key1 = "${res_uri}#${ptr_in_res}"
+    doc.raw_subschemas.insert(key1, RawSubEntry {
+        raw_json: raw.clone(),
+        resource_uri: res_uri.clone(),
+        ptr_in_res: ptr_in_res.clone(),
+        validation_enabled: val_enabled,
+    })
+    if parent_uri != res_uri {
+        let key2 = "${parent_uri}#${ptr_in_parent}"
+        doc.raw_subschemas.insert(key2, RawSubEntry {
+            raw_json: raw,
+            resource_uri: res_uri.clone(),
+            ptr_in_res: ptr_in_res.clone(),
+            validation_enabled: val_enabled,
+        })
+    }
+    let k = try { c.kind()? } catch {
+        std.json.Bad { .. } => return,
+    }
+    match k {
+        .Object => {
+            let it = c
+            loop {
+                let f_opt = try { it.next_field()? } catch {
+                    std.json.Bad { .. } => break,
+                }
+                match f_opt {
+                    .None => break,
+                    .Some(f) => {
+                        let fk = try { f.key_str()? } catch {
+                            std.json.Bad { .. } => break,
+                        }
+                        let esc = escape_ptr_token(fk)
+                        index_raw_subschemas(
+                            mut doc,
+                            f.value,
+                            NodeScope {
+                                res_uri: res_uri.clone(),
+                                ptr_in_res: "${ptr_in_res}/${esc}",
+                                parent_uri: parent_uri.clone(),
+                                ptr_in_parent: "${ptr_in_parent}/${esc}",
+                            },
+                            val_enabled,
+                            depth + 1u64,
+                        )?
+                    },
+                }
+            }
+        },
+        .Array => {
+            let it = c
+            let idx: u64 = 0u64
+            loop {
+                let e_opt = try { it.next_elem()? } catch {
+                    std.json.Bad { .. } => break,
+                }
+                match e_opt {
+                    .None => break,
+                    .Some(elem) => {
+                        index_raw_subschemas(
+                            mut doc,
+                            elem,
+                            NodeScope {
+                                res_uri: res_uri.clone(),
+                                ptr_in_res: "${ptr_in_res}/${idx}",
+                                parent_uri: parent_uri.clone(),
+                                ptr_in_parent: "${ptr_in_parent}/${idx}",
+                            },
+                            val_enabled,
+                            depth + 1u64,
+                        )?
+                        idx = idx + 1u64
+                    },
+                }
+            }
+        },
+        _ => {},
+    }
+}
+
+priv fn register_node_ptrs(
+    mut doc: SchemaDoc,
+    node_id: u64,
+    scope: NodeScope,
+) {
+    doc.ptr_to_id.insert("${scope.res_uri}#${scope.ptr_in_res}", node_id)
+    if scope.parent_uri != scope.res_uri || scope.ptr_in_parent != scope.ptr_in_res {
+        doc.ptr_to_id.insert("${scope.parent_uri}#${scope.ptr_in_parent}", node_id)
+    }
+}
+
+priv fn compile_schema_node(
+    mut doc: SchemaDoc,
+    c: std.json.Cursor,
+    schema_path: str,
+    parent_res_uri: str,
+    ptr_in_parent: str,
+    parent_val_enabled: bool,
+    depth: u64,
+) -> u64 fails { MeterError } {
     if depth > MAX_SCHEMA_DEPTH {
         fail .SchemaError { detail: "schema nesting exceeds maximum depth 64 at ${schema_path}" }
     }
     let node_id = doc.nodes.len()
-    doc.nodes.push(empty_schema_node(schema_path))
-    doc.path_to_id.insert(schema_path.clone(), node_id)
+    doc.nodes.push(empty_schema_node(schema_path, parent_res_uri, parent_val_enabled))
 
-    let k = try { c.kind()? } catch {
+    let kind = try { c.kind()? } catch {
         std.json.Bad { .. } => fail .SchemaError { detail: "malformed schema at ${schema_path}" },
     }
-    match k {
+    match kind {
         .Bool => {
-            let b = try { c.as_bool()? } catch {
+            let bv = try { c.as_bool()? } catch {
                 std.json.Bad { .. } => fail .SchemaError { detail: "invalid boolean schema at ${schema_path}" },
             }
-            doc.nodes[node_id].is_bool = .Some(b)
+            doc.nodes[node_id].is_bool = .Some(bv)
+            register_node_ptrs(mut doc, node_id, NodeScope {
+                res_uri: parent_res_uri.clone(),
+                ptr_in_res: ptr_in_parent.clone(),
+                parent_uri: parent_res_uri.clone(),
+                ptr_in_parent: ptr_in_parent.clone(),
+            })
             return node_id
         },
         .Object => {},
         _ => fail .SchemaError { detail: "JSON Schema at ${schema_path} must be an object or boolean" },
     }
 
+    // Pre-scan direct fields for $id, $schema, $anchor, $dynamicAnchor so declaration order never matters
+    let res_uri = parent_res_uri.clone()
+    let ptr_in_res = ptr_in_parent.clone()
+    let val_enabled = parent_val_enabled
+    let found_anchor: Option<str> = .None
+    let found_dyn_anchor: Option<str> = .None
+
+    let pre = c
+    loop {
+        let pf_opt = try { pre.next_field()? } catch {
+            std.json.Bad { .. } => fail .SchemaError { detail: "malformed schema object at ${schema_path}" },
+        }
+        match pf_opt {
+            .None => break,
+            .Some(pf) => {
+                if pf.key_eq("$$id") {
+                    let ik = try { pf.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$id at ${schema_path}" },
+                    }
+                    if !(ik is .Str) {
+                        fail .SchemaError { detail: "$$id must be a string at ${schema_path}" }
+                    }
+                    let id_raw = try { pf.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$id string at ${schema_path}" },
+                    }
+                    let id_clean = strip_empty_fragment(id_raw)
+                    res_uri = resolve_uri_ref(parent_res_uri, id_clean)
+                    let (rbase, _) = split_uri_fragment(res_uri)
+                    res_uri = rbase
+                    ptr_in_res = ""
+                    doc.uri_to_id.insert(res_uri.clone(), node_id)
+                } else if pf.key_eq("$$schema") {
+                    let sk = try { pf.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$schema at ${schema_path}" },
+                    }
+                    if !(sk is .Str) {
+                        fail .SchemaError { detail: "$$schema must be a string at ${schema_path}" }
+                    }
+                    let ss = try { pf.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$schema string at ${schema_path}" },
+                    }
+                    if is_standard_2020_meta(ss) {
+                        val_enabled = true
+                    } else {
+                        let resolved_meta = strip_empty_fragment(resolve_uri_ref(parent_res_uri, ss))
+                        match doc.metaschemas.lookup(resolved_meta) {
+                            .Some(ms) => {
+                                if ms.has_unknown_required {
+                                    fail .SchemaError { detail: "unsupported required vocabulary in metaschema '${ss}'" }
+                                }
+                                val_enabled = ms.validation_enabled
+                            },
+                            .None => {
+                                match doc.metaschemas.lookup(ss) {
+                                    .Some(ms2) => {
+                                        if ms2.has_unknown_required {
+                                            fail .SchemaError { detail: "unsupported required vocabulary in metaschema '${ss}'" }
+                                        }
+                                        val_enabled = ms2.validation_enabled
+                                    },
+                                    .None => fail .SchemaError { detail: "unsupported $$schema metaschema '${ss}' at ${schema_path} (fail-closed)" },
+                                }
+                            },
+                        }
+                    }
+                } else if pf.key_eq("$$anchor") {
+                    let ak = try { pf.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$anchor at ${schema_path}" },
+                    }
+                    if !(ak is .Str) {
+                        fail .SchemaError { detail: "$$anchor must be a string at ${schema_path}" }
+                    }
+                    let astr = try { pf.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$anchor string at ${schema_path}" },
+                    }
+                    if !is_plain_name_anchor(astr) {
+                        fail .SchemaError { detail: "invalid $$anchor name '${astr}' at ${schema_path}" }
+                    }
+                    found_anchor = .Some(astr)
+                } else if pf.key_eq("$$dynamicAnchor") {
+                    let ak = try { pf.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$dynamicAnchor at ${schema_path}" },
+                    }
+                    if !(ak is .Str) {
+                        fail .SchemaError { detail: "$$dynamicAnchor must be a string at ${schema_path}" }
+                    }
+                    let dastr = try { pf.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$dynamicAnchor string at ${schema_path}" },
+                    }
+                    if !is_plain_name_anchor(dastr) {
+                        fail .SchemaError { detail: "invalid $$dynamicAnchor name '${dastr}' at ${schema_path}" }
+                    }
+                    found_dyn_anchor = .Some(dastr)
+                }
+            },
+        }
+    }
+
+    doc.nodes[node_id].resource_uri = res_uri.clone()
+    doc.nodes[node_id].validation_enabled = val_enabled
+    register_node_ptrs(mut doc, node_id, NodeScope {
+        res_uri: res_uri.clone(),
+        ptr_in_res: ptr_in_res.clone(),
+        parent_uri: parent_res_uri.clone(),
+        ptr_in_parent: ptr_in_parent.clone(),
+    })
+    match found_anchor {
+        .Some(a) => {
+            doc.anchor_to_id.insert("${res_uri}#${a}", node_id)
+        },
+        .None => {},
+    }
+    match found_dyn_anchor {
+        .Some(da) => {
+            doc.anchor_to_id.insert("${res_uri}#${da}", node_id)
+            doc.dyn_anchor_to_id.insert("${res_uri}#${da}", node_id)
+        },
+        .None => {},
+    }
+
+    // Main keyword compilation pass
     let it = c
     loop {
         let f_opt = try { it.next_field()? } catch {
@@ -431,23 +710,23 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
         match f_opt {
             .None => break,
             .Some(f) => {
-                if f.key_eq("$$dynamicRef") || f.key_eq("$$dynamicAnchor") {
-                    fail .SchemaError { detail: "unsupported Draft 2020-12 dynamic reference keyword at ${schema_path}" }
-                } else if f.key_eq("pattern") || f.key_eq("patternProperties") {
-                    fail .SchemaError { detail: "unsupported regex keyword at ${schema_path} (fail-closed: no regex engine in pure core)" }
-                } else if f.key_eq("$$schema") {
-                    let sk = try { f.value.kind()? } catch {
-                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$schema at ${schema_path}" },
+                if f.key_eq("$$id") || f.key_eq("$$schema") || f.key_eq("$$anchor") || f.key_eq("$$dynamicAnchor") {
+                    // Handled in pre-scan
+                } else if f.key_eq("$$dynamicRef") {
+                    let rk = try { f.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$dynamicRef at ${schema_path}" },
                     }
-                    if !(sk is .Str) {
-                        fail .SchemaError { detail: "$$schema must be a string at ${schema_path}" }
+                    if !(rk is .Str) {
+                        fail .SchemaError { detail: "$$dynamicRef must be a string at ${schema_path}" }
                     }
-                    let ss = try { f.value.as_str()? } catch {
-                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$schema string at ${schema_path}" },
+                    let rs = try { f.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$dynamicRef string at ${schema_path}" },
                     }
-                    if ss != "https://json-schema.org/draft/2020-12/schema" && ss != "http://json-schema.org/draft/2020-12/schema" {
-                        fail .SchemaError { detail: "unsupported $$schema metaschema '${ss}' at ${schema_path} (fail-closed)" }
-                    }
+                    doc.pending_dyn_refs.push(PendingRef {
+                        node_id,
+                        base_uri: res_uri.clone(),
+                        ref_str: rs,
+                    })
                 } else if f.key_eq("$$ref") {
                     let rk = try { f.value.kind()? } catch {
                         std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$ref at ${schema_path}" },
@@ -458,8 +737,11 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     let rs = try { f.value.as_str()? } catch {
                         std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$ref string at ${schema_path}" },
                     }
-                    validate_json_pointer_fragment(rs)?
-                    doc.pending_refs.push(PendingRef { node_id, ref_str: rs })
+                    doc.pending_refs.push(PendingRef {
+                        node_id,
+                        base_uri: res_uri.clone(),
+                        ref_str: rs,
+                    })
                 } else if f.key_eq("$$defs") {
                     let dk = try { f.value.kind()? } catch {
                         std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$defs at ${schema_path}" },
@@ -478,11 +760,72 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                                 let dkey = try { df.key_str()? } catch {
                                     std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$defs key at ${schema_path}" },
                                 }
-                                let sub_path = "${schema_path}/$$defs/${escape_json_pointer(dkey)}"
-                                let _ = compile_schema_node(mut doc, df.value, sub_path, depth + 1u64)?
+                                let esc = escape_json_pointer(dkey)
+                                let sub_path = "${schema_path}/$$defs/${esc}"
+                                let _ = compile_schema_node(
+                                    mut doc,
+                                    df.value,
+                                    sub_path,
+                                    res_uri,
+                                    "${ptr_in_res}/$$defs/${esc}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?
                             },
                         }
                     }
+                } else if f.key_eq("pattern") {
+                    let pk = try { f.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid pattern at ${schema_path}" },
+                    }
+                    if !(pk is .Str) {
+                        fail .SchemaError { detail: "pattern must be a string at ${schema_path}" }
+                    }
+                    let pstr = try { f.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid pattern string at ${schema_path}" },
+                    }
+                    let prog = compile_regex(pstr)?
+                    doc.nodes[node_id].has_pattern = true
+                    doc.nodes[node_id].pattern_prog = .Some(prog)
+                } else if f.key_eq("patternProperties") {
+                    let pk = try { f.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid patternProperties at ${schema_path}" },
+                    }
+                    if !(pk is .Object) {
+                        fail .SchemaError { detail: "patternProperties must be an object at ${schema_path}" }
+                    }
+                    let pit = f.value
+                    let progs: Vec<RegexProg> = Vec.new()
+                    let pnodes: Vec<u64> = Vec.new()
+                    loop {
+                        let pf_opt = try { pit.next_field()? } catch {
+                            std.json.Bad { .. } => fail .SchemaError { detail: "malformed patternProperties object" },
+                        }
+                        match pf_opt {
+                            .None => break,
+                            .Some(pf) => {
+                                let ppat = try { pf.key_str()? } catch {
+                                    std.json.Bad { .. } => fail .SchemaError { detail: "bad patternProperties key" },
+                                }
+                                let prog = compile_regex(ppat)?
+                                let esc = escape_json_pointer(ppat)
+                                let sub_path = "${schema_path}/patternProperties/${esc}"
+                                let sub_id = compile_schema_node(
+                                    mut doc,
+                                    pf.value,
+                                    sub_path,
+                                    res_uri,
+                                    "${ptr_in_res}/patternProperties/${esc}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?
+                                progs.push(prog)
+                                pnodes.push(sub_id)
+                            },
+                        }
+                    }
+                    doc.nodes[node_id].pat_prop_progs = progs
+                    doc.nodes[node_id].pat_prop_nodes = pnodes
                 } else if f.key_eq("type") {
                     let tk = try { f.value.kind()? } catch {
                         std.json.Bad { .. } => fail .SchemaError { detail: "invalid type keyword at ${schema_path}" },
@@ -552,9 +895,7 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                             .Some(ee) => canons.push(canonicalize_cursor(ee)?),
                         }
                     }
-                    if canons.is_empty() {
-                        fail .SchemaError { detail: "enum array must be non-empty at ${schema_path}" }
-                    }
+                    // Draft 2020-12 permits empty enum [] (matches no instance)
                     doc.nodes[node_id].has_enum = true
                     doc.nodes[node_id].enum_canons = canons
                 } else if f.key_eq("required") {
@@ -579,8 +920,17 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                                 let pname = try { pf.key_str()? } catch {
                                     std.json.Bad { .. } => fail .SchemaError { detail: "bad property name" },
                                 }
-                                let sub_path = "${schema_path}/properties/${escape_json_pointer(pname)}"
-                                let sub_id = compile_schema_node(mut doc, pf.value, sub_path, depth + 1u64)?
+                                let esc = escape_json_pointer(pname)
+                                let sub_path = "${schema_path}/properties/${esc}"
+                                let sub_id = compile_schema_node(
+                                    mut doc,
+                                    pf.value,
+                                    sub_path,
+                                    res_uri,
+                                    "${ptr_in_res}/properties/${esc}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?
                                 pkeys.push(pname)
                                 pnodes.push(sub_id)
                             },
@@ -589,13 +939,27 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     doc.nodes[node_id].prop_keys = pkeys
                     doc.nodes[node_id].prop_nodes = pnodes
                 } else if f.key_eq("additionalProperties") {
-                    let sub_path = "${schema_path}/additionalProperties"
-                    let sub_id = compile_schema_node(mut doc, f.value, sub_path, depth + 1u64)?
+                    let sub_id = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/additionalProperties",
+                        res_uri,
+                        "${ptr_in_res}/additionalProperties",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].has_additional_props = true
                     doc.nodes[node_id].additional_props_node = sub_id
                 } else if f.key_eq("propertyNames") {
-                    let sub_path = "${schema_path}/propertyNames"
-                    let sub_id = compile_schema_node(mut doc, f.value, sub_path, depth + 1u64)?
+                    let sub_id = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/propertyNames",
+                        res_uri,
+                        "${ptr_in_res}/propertyNames",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].has_property_names = true
                     doc.nodes[node_id].property_names_node = sub_id
                 } else if f.key_eq("dependentRequired") {
@@ -646,8 +1010,16 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                                 let dname = try { df.key_str()? } catch {
                                     std.json.Bad { .. } => fail .SchemaError { detail: "bad dependentSchemas key" },
                                 }
-                                let sub_path = "${schema_path}/dependentSchemas/${escape_json_pointer(dname)}"
-                                let sub_id = compile_schema_node(mut doc, df.value, sub_path, depth + 1u64)?
+                                let esc = escape_json_pointer(dname)
+                                let sub_id = compile_schema_node(
+                                    mut doc,
+                                    df.value,
+                                    "${schema_path}/dependentSchemas/${esc}",
+                                    res_uri,
+                                    "${ptr_in_res}/dependentSchemas/${esc}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?
                                 skeys.push(dname)
                                 snodes.push(sub_id)
                             },
@@ -656,8 +1028,15 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     doc.nodes[node_id].dep_schema_keys = skeys
                     doc.nodes[node_id].dep_schema_nodes = snodes
                 } else if f.key_eq("unevaluatedProperties") {
-                    let sub_path = "${schema_path}/unevaluatedProperties"
-                    let sub_id = compile_schema_node(mut doc, f.value, sub_path, depth + 1u64)?
+                    let sub_id = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/unevaluatedProperties",
+                        res_uri,
+                        "${ptr_in_res}/unevaluatedProperties",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].has_uneval_props = true
                     doc.nodes[node_id].uneval_props_node = sub_id
                     doc.has_uneval = true
@@ -682,8 +1061,15 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                         match pe_opt {
                             .None => break,
                             .Some(pe) => {
-                                let sub_path = "${schema_path}/prefixItems/${idx}"
-                                pids.push(compile_schema_node(mut doc, pe, sub_path, depth + 1u64)?)
+                                pids.push(compile_schema_node(
+                                    mut doc,
+                                    pe,
+                                    "${schema_path}/prefixItems/${idx}",
+                                    res_uri,
+                                    "${ptr_in_res}/prefixItems/${idx}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?)
                                 idx = idx + 1u64
                             },
                         }
@@ -693,13 +1079,27 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     }
                     doc.nodes[node_id].prefix_items = pids
                 } else if f.key_eq("items") {
-                    let sub_path = "${schema_path}/items"
-                    let sub_id = compile_schema_node(mut doc, f.value, sub_path, depth + 1u64)?
+                    let sub_id = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/items",
+                        res_uri,
+                        "${ptr_in_res}/items",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].has_items = true
                     doc.nodes[node_id].items_node = sub_id
                 } else if f.key_eq("contains") {
-                    let sub_path = "${schema_path}/contains"
-                    let sub_id = compile_schema_node(mut doc, f.value, sub_path, depth + 1u64)?
+                    let sub_id = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/contains",
+                        res_uri,
+                        "${ptr_in_res}/contains",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].has_contains = true
                     doc.nodes[node_id].contains_node = sub_id
                 } else if f.key_eq("minContains") {
@@ -707,8 +1107,15 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                 } else if f.key_eq("maxContains") {
                     doc.nodes[node_id].max_contains = .Some(parse_schema_nonneg_int(f.value, "maxContains")?)
                 } else if f.key_eq("unevaluatedItems") {
-                    let sub_path = "${schema_path}/unevaluatedItems"
-                    let sub_id = compile_schema_node(mut doc, f.value, sub_path, depth + 1u64)?
+                    let sub_id = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/unevaluatedItems",
+                        res_uri,
+                        "${ptr_in_res}/unevaluatedItems",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].has_uneval_items = true
                     doc.nodes[node_id].uneval_items_node = sub_id
                     doc.has_uneval = true
@@ -762,7 +1169,15 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                         match ae_opt {
                             .None => break,
                             .Some(ae) => {
-                                ids.push(compile_schema_node(mut doc, ae, "${schema_path}/allOf/${idx}", depth + 1u64)?)
+                                ids.push(compile_schema_node(
+                                    mut doc,
+                                    ae,
+                                    "${schema_path}/allOf/${idx}",
+                                    res_uri,
+                                    "${ptr_in_res}/allOf/${idx}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?)
                                 idx = idx + 1u64
                             },
                         }
@@ -788,7 +1203,15 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                         match ae_opt {
                             .None => break,
                             .Some(ae) => {
-                                ids.push(compile_schema_node(mut doc, ae, "${schema_path}/anyOf/${idx}", depth + 1u64)?)
+                                ids.push(compile_schema_node(
+                                    mut doc,
+                                    ae,
+                                    "${schema_path}/anyOf/${idx}",
+                                    res_uri,
+                                    "${ptr_in_res}/anyOf/${idx}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?)
                                 idx = idx + 1u64
                             },
                         }
@@ -814,7 +1237,15 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                         match ae_opt {
                             .None => break,
                             .Some(ae) => {
-                                ids.push(compile_schema_node(mut doc, ae, "${schema_path}/oneOf/${idx}", depth + 1u64)?)
+                                ids.push(compile_schema_node(
+                                    mut doc,
+                                    ae,
+                                    "${schema_path}/oneOf/${idx}",
+                                    res_uri,
+                                    "${ptr_in_res}/oneOf/${idx}",
+                                    val_enabled,
+                                    depth + 1u64,
+                                )?)
                                 idx = idx + 1u64
                             },
                         }
@@ -824,21 +1255,71 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     }
                     doc.nodes[node_id].one_of = ids
                 } else if f.key_eq("not") {
-                    let nid = compile_schema_node(mut doc, f.value, "${schema_path}/not", depth + 1u64)?
+                    let nid = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/not",
+                        res_uri,
+                        "${ptr_in_res}/not",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].not_node = .Some(nid)
                 } else if f.key_eq("if") {
-                    let iid = compile_schema_node(mut doc, f.value, "${schema_path}/if", depth + 1u64)?
+                    let iid = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/if",
+                        res_uri,
+                        "${ptr_in_res}/if",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].if_node = .Some(iid)
                 } else if f.key_eq("then") {
-                    let tid = compile_schema_node(mut doc, f.value, "${schema_path}/then", depth + 1u64)?
+                    let tid = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/then",
+                        res_uri,
+                        "${ptr_in_res}/then",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].then_node = .Some(tid)
                 } else if f.key_eq("else") {
-                    let eid = compile_schema_node(mut doc, f.value, "${schema_path}/else", depth + 1u64)?
+                    let eid = compile_schema_node(
+                        mut doc,
+                        f.value,
+                        "${schema_path}/else",
+                        res_uri,
+                        "${ptr_in_res}/else",
+                        val_enabled,
+                        depth + 1u64,
+                    )?
                     doc.nodes[node_id].else_node = .Some(eid)
                 } else {
-                    // Non-applicator annotations & metadata ($schema, $id, $comment, title, description, default, examples, readOnly, writeOnly, deprecated, etc.)
-                    let _ = try { f.value.raw()? } catch {
-                        std.json.Bad { .. } => fail .SchemaError { detail: "malformed annotation value at ${schema_path}" },
+                    let kstr = try { f.key_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid keyword name at ${schema_path}" },
+                    }
+                    if is_annotation_only_kw(kstr) {
+                        let _ = try { f.value.raw()? } catch {
+                            std.json.Bad { .. } => fail .SchemaError { detail: "malformed annotation value at ${schema_path}" },
+                        }
+                    } else {
+                        let esc = escape_ptr_token(kstr)
+                        index_raw_subschemas(
+                            mut doc,
+                            f.value,
+                            NodeScope {
+                                res_uri: res_uri.clone(),
+                                ptr_in_res: "${ptr_in_res}/${esc}",
+                                parent_uri: parent_res_uri.clone(),
+                                ptr_in_parent: "${ptr_in_parent}/${esc}",
+                            },
+                            val_enabled,
+                            depth + 1u64,
+                        )?
                     }
                 }
             },
@@ -848,33 +1329,283 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
     node_id
 }
 
-pub fn compile_schema_from_cursor(schema_cur: std.json.Cursor) -> SchemaDoc fails { MeterError } {
-    validate_cursor_strict(schema_cur, 1u64)?
-    compile_schema(schema_cur)?
-}
-
-fn compile_schema(schema_cur: std.json.Cursor) -> SchemaDoc fails { MeterError } {
-    let doc = SchemaDoc {
-        nodes: Vec.new(),
-        path_to_id: Map.new(),
-        pending_refs: Vec.new(),
-        has_refs: false,
-        has_uneval: false,
+priv fn scan_external_metaschema(mut doc: SchemaDoc, retrieval_uri: str, ext_cur: std.json.Cursor) fails { MeterError } {
+    let k = try { ext_cur.kind()? } catch {
+        std.json.Bad { .. } => return,
     }
-    let _ = compile_schema_node(mut doc, schema_cur, "#", 0u64)?
-    doc.has_refs = !doc.pending_refs.is_empty()
-    for pr in doc.pending_refs {
-        match doc.path_to_id.lookup(pr.ref_str) {
-            .None => fail .SchemaError { detail: "unresolved $$ref '${pr.ref_str}'" },
-            .Some(target_id) => {
-                doc.nodes[pr.node_id].ref_target = .Some(target_id)
+    if !(k is .Object) {
+        return
+    }
+    let has_vocab = false
+    let validation_enabled = false
+    let has_unknown_required = false
+    let ext_id: Option<str> = .None
+
+    let it = ext_cur
+    loop {
+        let f_opt = try { it.next_field()? } catch {
+            std.json.Bad { .. } => fail .SchemaError { detail: "malformed external schema '${retrieval_uri}'" },
+        }
+        match f_opt {
+            .None => break,
+            .Some(f) => {
+                if f.key_eq("$$id") {
+                    let ik = try { f.value.kind()? } catch {
+                        std.json.Bad { .. } => continue,
+                    }
+                    if ik is .Str {
+                        let id_s = try { f.value.as_str()? } catch {
+                            std.json.Bad { .. } => continue,
+                        }
+                        ext_id = .Some(strip_empty_fragment(resolve_uri_ref(retrieval_uri, id_s)))
+                    }
+                } else if f.key_eq("$$vocabulary") {
+                    let vk = try { f.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$vocabulary in '${retrieval_uri}'" },
+                    }
+                    if !(vk is .Object) {
+                        fail .SchemaError { detail: "$$vocabulary must be an object in '${retrieval_uri}'" }
+                    }
+                    has_vocab = true
+                    let vit = f.value
+                    loop {
+                        let vf_opt = try { vit.next_field()? } catch {
+                            std.json.Bad { .. } => fail .SchemaError { detail: "malformed $$vocabulary in '${retrieval_uri}'" },
+                        }
+                        match vf_opt {
+                            .None => break,
+                            .Some(vf) => {
+                                let v_uri = try { vf.key_str()? } catch {
+                                    std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$vocabulary key" },
+                                }
+                                let v_req = try { vf.value.as_bool()? } catch {
+                                    std.json.Bad { .. } => fail .SchemaError { detail: "$$vocabulary values must be boolean" },
+                                }
+                                if v_uri == DRAFT_2020_12_VOCAB_VALIDATION {
+                                    validation_enabled = v_req
+                                } else if !is_known_vocab(v_uri) && v_req {
+                                    has_unknown_required = true
+                                }
+                            },
+                        }
+                    }
+                }
             },
         }
     }
+    if has_vocab {
+        let ms = MetaschemaVocab { validation_enabled, has_unknown_required }
+        let base_ret = strip_empty_fragment(retrieval_uri)
+        doc.metaschemas.insert(base_ret, ms)
+        match ext_id {
+            .Some(id_uri) => {
+                doc.metaschemas.insert(id_uri, ms)
+            },
+            .None => {},
+        }
+    }
+}
+
+priv fn resolve_ref_target(mut doc: SchemaDoc, base_uri: str, ref_str: str) -> (u64, str) fails { MeterError } {
+    let full = resolve_uri_ref(base_uri, ref_str)
+    let (target_base, frag) = split_uri_fragment(full)
+
+    if frag.is_empty() {
+        match doc.uri_to_id.lookup(target_base) {
+            .Some(tid) => return (tid, ""),
+            .None => {},
+        }
+        match doc.ptr_to_id.lookup("${target_base}#") {
+            .Some(tid) => return (tid, ""),
+            .None => fail .SchemaError { detail: "unsupported or invalid $$ref '${ref_str}': target resource '${target_base}' not found" },
+        }
+    }
+
+    if frag.byte(0u64) == 47u8 { // JSON Pointer fragment (#/...)
+        let norm_ptr = normalize_pointer_fragment(frag)?
+        let lookup_key = "${target_base}#${norm_ptr}"
+        match doc.ptr_to_id.lookup(lookup_key) {
+            .Some(tid) => return (tid, ""),
+            .None => {},
+        }
+        // Fallback: lazily compile from indexed unknown/non-applicator raw_subschemas
+        match doc.raw_subschemas.lookup(lookup_key) {
+            .Some(raw_entry) => {
+                let raw_bytes = std.bytes.of_str(raw_entry.raw_json)
+                let sub_cur = std.json.Cursor.new(raw_bytes.view_of())
+                let tid = compile_schema_node(
+                    mut doc,
+                    sub_cur,
+                    lookup_key,
+                    raw_entry.resource_uri,
+                    raw_entry.ptr_in_res,
+                    raw_entry.validation_enabled,
+                    0u64,
+                )?
+                doc.ptr_to_id.insert(lookup_key, tid)
+                return (tid, "")
+            },
+            .None => fail .SchemaError { detail: "unresolved $$ref '${ref_str}'" },
+        }
+    }
+
+    if is_plain_name_anchor(frag) {
+        let akey = "${target_base}#${frag}"
+        match doc.anchor_to_id.lookup(akey) {
+            .Some(tid) => return (tid, frag),
+            .None => fail .SchemaError { detail: "unresolved $$ref anchor '${ref_str}'" },
+        }
+    }
+
+    fail .SchemaError { detail: "unsupported or invalid $$ref '${ref_str}'" }
+}
+
+priv fn resolve_all_refs(mut doc: SchemaDoc) fails { MeterError } {
+    let ref_idx: u64 = 0u64
+    let dyn_idx: u64 = 0u64
+    while ref_idx < doc.pending_refs.len() || dyn_idx < doc.pending_dyn_refs.len() {
+        if ref_idx < doc.pending_refs.len() {
+            let pr = PendingRef {
+                node_id: doc.pending_refs[ref_idx].node_id,
+                base_uri: doc.pending_refs[ref_idx].base_uri.clone(),
+                ref_str: doc.pending_refs[ref_idx].ref_str.clone(),
+            }
+            ref_idx = ref_idx + 1u64
+            let (tid, _) = resolve_ref_target(mut doc, pr.base_uri, pr.ref_str)?
+            doc.nodes[pr.node_id].ref_target = .Some(tid)
+        } else {
+            let pr = PendingRef {
+                node_id: doc.pending_dyn_refs[dyn_idx].node_id,
+                base_uri: doc.pending_dyn_refs[dyn_idx].base_uri.clone(),
+                ref_str: doc.pending_dyn_refs[dyn_idx].ref_str.clone(),
+            }
+            dyn_idx = dyn_idx + 1u64
+            let (tid, frag) = resolve_ref_target(mut doc, pr.base_uri, pr.ref_str)?
+            doc.nodes[pr.node_id].dyn_ref_static_target = .Some(tid)
+            if !frag.is_empty() {
+                let target_res = doc.nodes[tid].resource_uri.clone()
+                if doc.dyn_anchor_to_id.contains("${target_res}#${frag}") {
+                    doc.nodes[pr.node_id].dyn_ref_anchor = .Some(frag)
+                } else {
+                    doc.nodes[pr.node_id].dyn_ref_anchor = .None
+                }
+            } else {
+                doc.nodes[pr.node_id].dyn_ref_anchor = .None
+            }
+        }
+    }
+    doc.has_refs = !doc.pending_refs.is_empty() || !doc.pending_dyn_refs.is_empty()
+    doc.has_dyn_refs = !doc.pending_dyn_refs.is_empty()
+}
+
+priv fn new_empty_schema_doc() -> SchemaDoc {
+    SchemaDoc {
+        nodes: Vec.new(),
+        uri_to_id: Map.new(),
+        ptr_to_id: Map.new(),
+        anchor_to_id: Map.new(),
+        dyn_anchor_to_id: Map.new(),
+        raw_subschemas: Map.new(),
+        metaschemas: Map.new(),
+        pending_refs: Vec.new(),
+        pending_dyn_refs: Vec.new(),
+        has_refs: false,
+        has_dyn_refs: false,
+        has_uneval: false,
+    }
+}
+
+priv fn compile_schema_with_externals(
+    schema_cur: std.json.Cursor,
+    ext_opt: Option<std.json.Cursor>,
+) -> SchemaDoc fails { MeterError } {
+    let doc = new_empty_schema_doc()
+
+    // Pass 1: register external metaschema $vocabulary declarations before compiling main schema
+    match ext_opt {
+        .Some(ext_cur) => {
+            let ek = try { ext_cur.kind()? } catch {
+                std.json.Bad { .. } => fail .SchemaError { detail: "invalid external_schemas" },
+            }
+            if !(ek is .Object) {
+                fail .SchemaError { detail: "external_schemas must be a JSON object" }
+            }
+            let eit = ext_cur
+            loop {
+                let ef_opt = try { eit.next_field()? } catch {
+                    std.json.Bad { .. } => fail .SchemaError { detail: "malformed external_schemas object" },
+                }
+                match ef_opt {
+                    .None => break,
+                    .Some(ef) => {
+                        let e_uri = try { ef.key_str()? } catch {
+                            std.json.Bad { .. } => fail .SchemaError { detail: "invalid external_schemas URI key" },
+                        }
+                        scan_external_metaschema(mut doc, e_uri, ef.value)?
+                    },
+                }
+            }
+        },
+        .None => {},
+    }
+
+    // Pass 2: compile main schema as node_id 0
+    let _ = compile_schema_node(mut doc, schema_cur, "#", "", "", true, 0u64)?
+    if !doc.uri_to_id.contains("") {
+        doc.uri_to_id.insert("", 0u64)
+    }
+
+    // Pass 3: compile external schemas into doc with their retrieval URIs
+    match ext_opt {
+        .Some(ext_cur) => {
+            let eit = ext_cur
+            loop {
+                let ef_opt = try { eit.next_field()? } catch {
+                    std.json.Bad { .. } => fail .SchemaError { detail: "malformed external_schemas object" },
+                }
+                match ef_opt {
+                    .None => break,
+                    .Some(ef) => {
+                        let e_uri = try { ef.key_str()? } catch {
+                            std.json.Bad { .. } => fail .SchemaError { detail: "invalid external_schemas URI key" },
+                        }
+                        let base = strip_empty_fragment(e_uri)
+                        if !doc.metaschemas.contains(base) {
+                            let ext_id = compile_schema_node(mut doc, ef.value, base, base, "", true, 0u64)?
+                            doc.uri_to_id.insert(base.clone(), ext_id)
+                            doc.ptr_to_id.insert("${base}#", ext_id)
+                        }
+                    },
+                }
+            }
+        },
+        .None => {},
+    }
+
+    // Pass 4: resolve all $ref / $dynamicRef (including lazy unknown-keyword subschemas)
+    resolve_all_refs(mut doc)?
     doc
 }
 
-fn is_active_cycle(active: Vec<ActiveFrame>, node_id: u64, inst_path: str) -> bool {
+pub fn compile_schema_from_cursor(schema_cur: std.json.Cursor) -> SchemaDoc fails { MeterError } {
+    validate_cursor_strict(schema_cur, 1u64)?
+    compile_schema_with_externals(schema_cur, .None)?
+}
+
+pub fn compile_schema_from_cursor_with_externals(
+    schema_cur: std.json.Cursor,
+    ext_cur: std.json.Cursor,
+) -> SchemaDoc fails { MeterError } {
+    validate_cursor_strict(ext_cur, 1u64)?
+    validate_cursor_strict(schema_cur, 1u64)?
+    compile_schema_with_externals(schema_cur, .Some(ext_cur))?
+}
+
+priv fn compile_schema(schema_cur: std.json.Cursor) -> SchemaDoc fails { MeterError } {
+    compile_schema_with_externals(schema_cur, .None)?
+}
+
+priv fn is_active_cycle(active: Vec<ActiveFrame>, node_id: u64, inst_path: str) -> bool {
     for fr in active {
         if fr.node_id == node_id && fr.inst_path == inst_path {
             return true
@@ -883,7 +1614,7 @@ fn is_active_cycle(active: Vec<ActiveFrame>, node_id: u64, inst_path: str) -> bo
     false
 }
 
-fn lookup_prop_node(keys: Vec<str>, nodes: Vec<u64>, target: str) -> Option<u64> {
+priv fn lookup_prop_node(keys: Vec<str>, nodes: Vec<u64>, target: str) -> Option<u64> {
     let i: u64 = 0u64
     let n = keys.len()
     while i < n {
@@ -895,7 +1626,7 @@ fn lookup_prop_node(keys: Vec<str>, nodes: Vec<u64>, target: str) -> Option<u64>
     .None
 }
 
-fn push_schema_err(
+priv fn push_schema_err(
     mut errors: Vec<SchemaErrorEntry>,
     entry: SchemaErrorEntry,
 ) {
@@ -913,13 +1644,38 @@ fn push_schema_err(
     })
 }
 
-fn eval_schema_node(
+priv fn resolve_dynamic_target(
+    doc: SchemaDoc,
+    dyn_scopes: Vec<str>,
+    static_tid: u64,
+    anchor_opt: Option<str>,
+) -> u64 {
+    match anchor_opt {
+        .None => static_tid,
+        .Some(anc) => {
+            let i: u64 = 0u64
+            let n = dyn_scopes.len()
+            while i < n {
+                let key = "${dyn_scopes[i]}#${anc}"
+                match doc.dyn_anchor_to_id.lookup(key) {
+                    .Some(dtid) => return dtid,
+                    .None => {},
+                }
+                i = i + 1u64
+            }
+            static_tid
+        },
+    }
+}
+
+priv fn eval_schema_node(
     doc: SchemaDoc,
     node_id: u64,
     inst: std.json.Cursor,
     inst_path: str,
     depth: u64,
     mut active: Vec<ActiveFrame>,
+    mut dyn_scopes: Vec<str>,
     mut errors: Vec<SchemaErrorEntry>,
     collect_ann: bool,
 ) -> (bool, EvalAnn) fails { MeterError } {
@@ -927,27 +1683,43 @@ fn eval_schema_node(
         fail .SchemaError { detail: "schema validation depth exceeded maximum ${MAX_SCHEMA_DEPTH}" }
     }
     if !doc.has_refs {
-        return eval_schema_node_inner(doc, node_id, inst, inst_path, depth, mut active, mut errors, collect_ann)?
+        return eval_schema_node_inner(doc, node_id, inst, inst_path, depth, mut active, mut dyn_scopes, mut errors, collect_ann)?
     }
     if is_active_cycle(active, node_id, inst_path) {
         let sp = doc.nodes[node_id].schema_path.clone()
         fail .SchemaError { detail: "cyclic $$ref evaluation detected at ${sp}" }
     }
+    let pushed_scope = false
+    if doc.has_dyn_refs {
+        let nres = doc.nodes[node_id].resource_uri.clone()
+        if dyn_scopes.is_empty() || dyn_scopes[dyn_scopes.len() - 1u64] != nres {
+            dyn_scopes.push(nres)
+            pushed_scope = true
+        }
+    }
     active.push(ActiveFrame { node_id, inst_path: inst_path.clone() })
-    let res = eval_schema_node_inner(doc, node_id, inst, inst_path, depth, mut active, mut errors, collect_ann)?
+    let res = eval_schema_node_inner(doc, node_id, inst, inst_path, depth, mut active, mut dyn_scopes, mut errors, collect_ann)?
     let _ = try { active.pop()? } catch {
         std.NotFound { .. } => ActiveFrame { node_id: 0u64, inst_path: "" },
+    }
+    if pushed_scope {
+        try {
+            let _ = dyn_scopes.pop()?
+        } catch {
+            std.NotFound { .. } => fail .SchemaError { detail: "internal dynamic scope underflow" },
+        }
     }
     res
 }
 
-fn eval_schema_node_inner(
+priv fn eval_schema_node_inner(
     doc: SchemaDoc,
     node_id: u64,
     inst: std.json.Cursor,
     inst_path: str,
     depth: u64,
     mut active: Vec<ActiveFrame>,
+    mut dyn_scopes: Vec<str>,
     mut errors: Vec<SchemaErrorEntry>,
     collect_ann: bool,
 ) -> (bool, EvalAnn) fails { MeterError } {
@@ -964,6 +1736,7 @@ fn eval_schema_node_inner(
     }
 
     let ok = true
+    let val_on = node.validation_enabled
     let need_ann = collect_ann || node.has_uneval_props || node.has_uneval_items
     let kind = try { inst.kind()? } catch {
         std.json.Bad { .. } => fail .InvalidJson { detail: "malformed JSON instance", offset: inst.offset() },
@@ -972,7 +1745,7 @@ fn eval_schema_node_inner(
     // $ref evaluation (sibling keywords also evaluated per Draft 2020-12 §10.2.1)
     match node.ref_target {
         .Some(tid) => {
-            let (ref_ok, ref_ann) = eval_schema_node(doc, tid, inst, inst_path, depth + 1u64, mut active, mut errors, need_ann)?
+            let (ref_ok, ref_ann) = eval_schema_node(doc, tid, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, need_ann)?
             if ref_ok {
                 if need_ann { merge_ann(mut ann, ref_ann) }
             } else {
@@ -982,16 +1755,30 @@ fn eval_schema_node_inner(
         .None => {},
     }
 
-    // type check
+    // $dynamicRef evaluation (dynamic scope lookup if bookended by $dynamicAnchor)
+    match node.dyn_ref_static_target {
+        .Some(static_tid) => {
+            let actual_tid = resolve_dynamic_target(doc, dyn_scopes, static_tid, node.dyn_ref_anchor)
+            let (dref_ok, dref_ann) = eval_schema_node(doc, actual_tid, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, need_ann)?
+            if dref_ok {
+                if need_ann { merge_ann(mut ann, dref_ann) }
+            } else {
+                ok = false
+            }
+        },
+        .None => {},
+    }
+
+    // Numeric pre-parse (needed only when validation enabled and number keywords present)
     let parsed_dec: Option<DecimalRepr> = .None
-    if kind is .Number {
+    if val_on && (kind is .Number) {
         let raw_num = try { inst.raw()? } catch {
             std.json.Bad { .. } => fail .InvalidJson { detail: "invalid JSON number in instance", offset: inst.offset() },
         }
         parsed_dec = .Some(parse_decimal_raw(raw_num)?)
     }
 
-    if node.has_type {
+    if val_on && node.has_type {
         let type_matched = match kind {
             .Null => (node.type_mask & 1u8) != 0u8,
             .Bool => (node.type_mask & 2u8) != 0u8,
@@ -1018,7 +1805,7 @@ fn eval_schema_node_inner(
     }
 
     // const / enum (canonical equality)
-    if node.has_const || node.has_enum {
+    if val_on && (node.has_const || node.has_enum) {
         let ic = canonicalize_cursor(inst)?
         if node.has_const && ic != node.const_canon {
             ok = false
@@ -1040,99 +1827,115 @@ fn eval_schema_node_inner(
     }
 
     // Numeric keywords
-    match parsed_dec {
-        .Some(d) => {
-            match node.minimum {
-                .Some(bound) => {
-                    if cmp_decimal(d, bound)? is .Less {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minimum", message: "number is less than minimum" })
-                    }
-                },
-                .None => {},
-            }
-            match node.maximum {
-                .Some(bound) => {
-                    if cmp_decimal(d, bound)? is .Greater {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maximum", message: "number is greater than maximum" })
-                    }
-                },
-                .None => {},
-            }
-            match node.exclusive_minimum {
-                .Some(bound) => {
-                    let ord = cmp_decimal(d, bound)?
-                    if !(ord is .Greater) {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "exclusiveMinimum", message: "number must be strictly greater than exclusiveMinimum" })
-                    }
-                },
-                .None => {},
-            }
-            match node.exclusive_maximum {
-                .Some(bound) => {
-                    let ord = cmp_decimal(d, bound)?
-                    if !(ord is .Less) {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "exclusiveMaximum", message: "number must be strictly less than exclusiveMaximum" })
-                    }
-                },
-                .None => {},
-            }
-            match node.multiple_of {
-                .Some(div) => {
-                    if !decimal_is_multiple_of(d, div)? {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "multipleOf", message: "number is not a multiple of divisor" })
-                    }
-                },
-                .None => {},
-            }
-        },
-        .None => {},
+    if val_on {
+        match parsed_dec {
+            .Some(d) => {
+                match node.minimum {
+                    .Some(bound) => {
+                        if cmp_decimal(d, bound)? is .Less {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minimum", message: "number is less than minimum" })
+                        }
+                    },
+                    .None => {},
+                }
+                match node.maximum {
+                    .Some(bound) => {
+                        if cmp_decimal(d, bound)? is .Greater {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maximum", message: "number is greater than maximum" })
+                        }
+                    },
+                    .None => {},
+                }
+                match node.exclusive_minimum {
+                    .Some(bound) => {
+                        let ord = cmp_decimal(d, bound)?
+                        if !(ord is .Greater) {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "exclusiveMinimum", message: "number must be strictly greater than exclusiveMinimum" })
+                        }
+                    },
+                    .None => {},
+                }
+                match node.exclusive_maximum {
+                    .Some(bound) => {
+                        let ord = cmp_decimal(d, bound)?
+                        if !(ord is .Less) {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "exclusiveMaximum", message: "number must be strictly less than exclusiveMaximum" })
+                        }
+                    },
+                    .None => {},
+                }
+                match node.multiple_of {
+                    .Some(div) => {
+                        if !decimal_is_multiple_of(d, div)? {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "multipleOf", message: "number is not a multiple of divisor" })
+                        }
+                    },
+                    .None => {},
+                }
+            },
+            .None => {},
+        }
     }
 
-    // String keywords (UTF-8 scalar count via std.text.char_count)
-    if (kind is .Str) && (node.min_length.is_some() || node.max_length.is_some()) {
+    // String keywords (UTF-8 scalar count + linear-time NFA regex)
+    if val_on && (kind is .Str) && (node.min_length.is_some() || node.max_length.is_some() || node.has_pattern) {
         let s = try { inst.as_str()? } catch {
             std.json.Bad { .. } => fail .InvalidJson { detail: "invalid string in instance", offset: inst.offset() },
         }
-        let clen = std.text.char_count(s)
-        match node.min_length {
-            .Some(mn) => {
-                if clen < mn {
-                    ok = false
-                    push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minLength", message: "string scalar length ${clen} < minLength ${mn}" })
-                }
-            },
-            .None => {},
+        if node.min_length.is_some() || node.max_length.is_some() {
+            let clen = std.text.char_count(s)
+            match node.min_length {
+                .Some(mn) => {
+                    if clen < mn {
+                        ok = false
+                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minLength", message: "string scalar length ${clen} < minLength ${mn}" })
+                    }
+                },
+                .None => {},
+            }
+            match node.max_length {
+                .Some(mx) => {
+                    if clen > mx {
+                        ok = false
+                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxLength", message: "string scalar length ${clen} > maxLength ${mx}" })
+                    }
+                },
+                .None => {},
+            }
         }
-        match node.max_length {
-            .Some(mx) => {
-                if clen > mx {
-                    ok = false
-                    push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxLength", message: "string scalar length ${clen} > maxLength ${mx}" })
-                }
-            },
-            .None => {},
+        if node.has_pattern {
+            match node.pattern_prog {
+                .Some(prog) => {
+                    if !regex_is_match(prog, s) {
+                        ok = false
+                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "pattern", message: "string does not match pattern" })
+                    }
+                },
+                .None => {},
+            }
         }
     }
 
     // Object keywords
     if kind is .Object {
-        let has_deps = !node.dep_req_keys.is_empty() || !node.dep_schema_keys.is_empty()
-        let needs_obj_walk = !node.required.is_empty()
+        let has_deps = (!node.dep_req_keys.is_empty() && val_on) || !node.dep_schema_keys.is_empty()
+        let has_pat_props = !node.pat_prop_progs.is_empty()
+        let needs_obj_walk = (val_on && !node.required.is_empty())
             || !node.prop_keys.is_empty()
+            || has_pat_props
             || node.has_additional_props
             || node.has_property_names
             || has_deps
-            || node.min_properties.is_some()
-            || node.max_properties.is_some()
+            || (val_on && (node.min_properties.is_some() || node.max_properties.is_some()))
         if needs_obj_walk {
             let prop_count: u64 = 0u64
-            let req_len = node.required.len()
-            let use_req_mask = req_len <= 64u64 && !has_deps
+            let req_len = if val_on { node.required.len() } else { 0u64 }
+            let use_req_mask = req_len <= 64u64 && !has_deps && !has_pat_props
             let req_mask: u64 = 0u64
             let seen_keys: Set<str> = Set.new()
             let it = inst
@@ -1151,7 +1954,7 @@ fn eval_schema_node_inner(
                             let key_json = std.json.encode(pn_key)
                             let key_bytes = std.bytes.of_str(key_json)
                             let key_cur = std.json.Cursor.new(key_bytes.view_of())
-                            let (pn_ok, _) = eval_schema_node(doc, node.property_names_node, key_cur, "${inst_path}/${escape_json_pointer(pn_key)}", depth + 1u64, mut active, mut errors, false)?
+                            let (pn_ok, _) = eval_schema_node(doc, node.property_names_node, key_cur, "${inst_path}/${escape_json_pointer(pn_key)}", depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                             if !pn_ok { ok = false }
                         }
                         if use_req_mask {
@@ -1178,7 +1981,7 @@ fn eval_schema_node_inner(
                                     let pkey_s = node.prop_keys[pi]
                                     if need_ann { mark_ann_prop(mut ann, pkey_s) }
                                     let child_path = "${inst_path}/${escape_json_pointer(pkey_s)}"
-                                    let (sub_ok, _) = eval_schema_node(doc, sub_id, f.value, child_path, depth + 1u64, mut active, mut errors, false)?
+                                    let (sub_ok, _) = eval_schema_node(doc, sub_id, f.value, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                                     if !sub_ok { ok = false }
                                 },
                                 .None => {
@@ -1188,7 +1991,7 @@ fn eval_schema_node_inner(
                                             std.json.Bad { .. } => fail .InvalidJson { detail: "invalid object key in instance", offset: it.offset() },
                                         }
                                         let child_path = "${inst_path}/${escape_json_pointer(key)}"
-                                        let (sub_ok, _) = eval_schema_node(doc, node.additional_props_node, f.value, child_path, depth + 1u64, mut active, mut errors, false)?
+                                        let (sub_ok, _) = eval_schema_node(doc, node.additional_props_node, f.value, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                                         if !sub_ok { ok = false }
                                     }
                                 },
@@ -1198,64 +2001,97 @@ fn eval_schema_node_inner(
                                 std.json.Bad { .. } => fail .InvalidJson { detail: "invalid object key in instance", offset: it.offset() },
                             }
                             let _ = seen_keys.insert(key.clone())
+                            let child_path = "${inst_path}/${escape_json_pointer(key)}"
+                            let matched_key = false
                             match lookup_prop_node(node.prop_keys, node.prop_nodes, key) {
                                 .Some(sub_id) => {
+                                    matched_key = true
                                     if need_ann { mark_ann_prop(mut ann, key) }
-                                    let child_path = "${inst_path}/${escape_json_pointer(key)}"
-                                    let (sub_ok, _) = eval_schema_node(doc, sub_id, f.value, child_path, depth + 1u64, mut active, mut errors, false)?
+                                    let (sub_ok, _) = eval_schema_node(doc, sub_id, f.value, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                                     if !sub_ok { ok = false }
                                 },
-                                .None => {
-                                    if node.has_additional_props {
-                                        if need_ann { ann.eval_all_props = true }
-                                        let child_path = "${inst_path}/${escape_json_pointer(key)}"
-                                        let (sub_ok, _) = eval_schema_node(doc, node.additional_props_node, f.value, child_path, depth + 1u64, mut active, mut errors, false)?
-                                        if !sub_ok { ok = false }
+                                .None => {},
+                            }
+                            if has_pat_props {
+                                let pp_i: u64 = 0u64
+                                let pp_n = node.pat_prop_progs.len()
+                                while pp_i < pp_n {
+                                    if regex_is_match(node.pat_prop_progs[pp_i], key) {
+                                        matched_key = true
+                                        if need_ann { mark_ann_prop(mut ann, key) }
+                                        let (pp_ok, _) = eval_schema_node(doc, node.pat_prop_nodes[pp_i], f.value, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
+                                        if !pp_ok { ok = false }
                                     }
-                                },
+                                    pp_i = pp_i + 1u64
+                                }
+                            }
+                            if !matched_key && node.has_additional_props {
+                                if need_ann { ann.eval_all_props = true }
+                                let (sub_ok, _) = eval_schema_node(doc, node.additional_props_node, f.value, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
+                                if !sub_ok { ok = false }
                             }
                         }
                     },
                 }
             }
-            if use_req_mask {
-                let ri: u64 = 0u64
-                while ri < req_len {
-                    if (req_mask & (1u64 << ri)) == 0u64 {
-                        ok = false
-                        let req_k = node.required[ri]
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "required", message: "missing required property '${req_k}'" })
-                    }
-                    ri = ri + 1u64
-                }
-            } else {
-                for req_k in node.required {
-                    if !seen_keys.contains(req_k) {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "required", message: "missing required property '${req_k}'" })
-                    }
-                }
-            }
-            // dependentRequired
-            let dr_i: u64 = 0u64
-            while dr_i < node.dep_req_keys.len() {
-                let trig = node.dep_req_keys[dr_i]
-                if seen_keys.contains(trig) {
-                    for dep_k in node.dep_req_vals[dr_i] {
-                        if !seen_keys.contains(dep_k) {
+            if val_on {
+                if use_req_mask {
+                    let ri: u64 = 0u64
+                    while ri < req_len {
+                        if (req_mask & (1u64 << ri)) == 0u64 {
                             ok = false
-                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "dependentRequired", message: "property '${trig}' requires dependent property '${dep_k}'" })
+                            let req_k = node.required[ri]
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "required", message: "missing required property '${req_k}'" })
+                        }
+                        ri = ri + 1u64
+                    }
+                } else {
+                    for req_k in node.required {
+                        if !seen_keys.contains(req_k) {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "required", message: "missing required property '${req_k}'" })
                         }
                     }
                 }
-                dr_i = dr_i + 1u64
+                // dependentRequired
+                let dr_i: u64 = 0u64
+                while dr_i < node.dep_req_keys.len() {
+                    let trig = node.dep_req_keys[dr_i]
+                    if seen_keys.contains(trig) {
+                        for dep_k in node.dep_req_vals[dr_i] {
+                            if !seen_keys.contains(dep_k) {
+                                ok = false
+                                push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "dependentRequired", message: "property '${trig}' requires dependent property '${dep_k}'" })
+                            }
+                        }
+                    }
+                    dr_i = dr_i + 1u64
+                }
+                match node.min_properties {
+                    .Some(mn) => {
+                        if prop_count < mn {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minProperties", message: "object has ${prop_count} properties < minProperties ${mn}" })
+                        }
+                    },
+                    .None => {},
+                }
+                match node.max_properties {
+                    .Some(mx) => {
+                        if prop_count > mx {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxProperties", message: "object has ${prop_count} properties > maxProperties ${mx}" })
+                        }
+                    },
+                    .None => {},
+                }
             }
-            // dependentSchemas
+            // dependentSchemas (applicator: always runs)
             let ds_i: u64 = 0u64
             while ds_i < node.dep_schema_keys.len() {
                 let trig = node.dep_schema_keys[ds_i]
                 if seen_keys.contains(trig) {
-                    let (dep_ok, dep_ann) = eval_schema_node(doc, node.dep_schema_nodes[ds_i], inst, inst_path, depth + 1u64, mut active, mut errors, need_ann)?
+                    let (dep_ok, dep_ann) = eval_schema_node(doc, node.dep_schema_nodes[ds_i], inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, need_ann)?
                     if dep_ok {
                         if need_ann { merge_ann(mut ann, dep_ann) }
                     } else {
@@ -1263,24 +2099,6 @@ fn eval_schema_node_inner(
                     }
                 }
                 ds_i = ds_i + 1u64
-            }
-            match node.min_properties {
-                .Some(mn) => {
-                    if prop_count < mn {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minProperties", message: "object has ${prop_count} properties < minProperties ${mn}" })
-                    }
-                },
-                .None => {},
-            }
-            match node.max_properties {
-                .Some(mx) => {
-                    if prop_count > mx {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxProperties", message: "object has ${prop_count} properties > maxProperties ${mx}" })
-                    }
-                },
-                .None => {},
             }
         }
         if need_ann && node.has_additional_props {
@@ -1293,9 +2111,7 @@ fn eval_schema_node_inner(
         let needs_arr_walk = !node.prefix_items.is_empty()
             || node.has_items
             || node.has_contains
-            || node.min_items.is_some()
-            || node.max_items.is_some()
-            || node.unique_items
+            || (val_on && (node.min_items.is_some() || node.max_items.is_some() || node.unique_items))
         if needs_arr_walk {
             let elem_count: u64 = 0u64
             let contains_matches: u64 = 0u64
@@ -1314,21 +2130,21 @@ fn eval_schema_node_inner(
                         elem_count = elem_count + 1u64
                         let child_path = "${inst_path}/${idx}"
                         if idx < node.prefix_items.len() {
-                            let (sub_ok, _) = eval_schema_node(doc, node.prefix_items[idx], elem, child_path, depth + 1u64, mut active, mut errors, false)?
+                            let (sub_ok, _) = eval_schema_node(doc, node.prefix_items[idx], elem, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                             if !sub_ok { ok = false }
                         } else if node.has_items {
-                            let (sub_ok, _) = eval_schema_node(doc, node.items_node, elem, child_path, depth + 1u64, mut active, mut errors, false)?
+                            let (sub_ok, _) = eval_schema_node(doc, node.items_node, elem, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                             if !sub_ok { ok = false }
                         }
                         if node.has_contains {
                             let c_errs: Vec<SchemaErrorEntry> = Vec.new()
-                            let (c_ok, _) = eval_schema_node(doc, node.contains_node, elem, child_path, depth + 1u64, mut active, mut c_errs, false)?
+                            let (c_ok, _) = eval_schema_node(doc, node.contains_node, elem, child_path, depth + 1u64, mut active, mut dyn_scopes, mut c_errs, false)?
                             if c_ok {
                                 contains_matches = contains_matches + 1u64
                                 if need_ann { contains_idxs.push(idx) }
                             }
                         }
-                        if node.unique_items && !dup_reported {
+                        if val_on && node.unique_items && !dup_reported {
                             let ec = canonicalize_cursor(elem)?
                             if !seen_elems.insert(move ec) {
                                 ok = false
@@ -1349,20 +2165,22 @@ fn eval_schema_node_inner(
             }
             if node.has_contains {
                 let contains_ok = true
-                if contains_matches < node.min_contains {
-                    ok = false
-                    contains_ok = false
-                    push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "contains", message: "array matched ${contains_matches} items for contains, need >= ${node.min_contains}" })
-                }
-                match node.max_contains {
-                    .Some(mc) => {
-                        if contains_matches > mc {
-                            ok = false
-                            contains_ok = false
-                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxContains", message: "array matched ${contains_matches} items for contains, max is ${mc}" })
-                        }
-                    },
-                    .None => {},
+                if val_on {
+                    if contains_matches < node.min_contains {
+                        ok = false
+                        contains_ok = false
+                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "contains", message: "array matched ${contains_matches} items for contains, need >= ${node.min_contains}" })
+                    }
+                    match node.max_contains {
+                        .Some(mc) => {
+                            if contains_matches > mc {
+                                ok = false
+                                contains_ok = false
+                                push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxContains", message: "array matched ${contains_matches} items for contains, max is ${mc}" })
+                            }
+                        },
+                        .None => {},
+                    }
                 }
                 if need_ann && contains_ok {
                     for ci in contains_idxs {
@@ -1370,30 +2188,32 @@ fn eval_schema_node_inner(
                     }
                 }
             }
-            match node.min_items {
-                .Some(mn) => {
-                    if elem_count < mn {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minItems", message: "array has ${elem_count} items < minItems ${mn}" })
-                    }
-                },
-                .None => {},
-            }
-            match node.max_items {
-                .Some(mx) => {
-                    if elem_count > mx {
-                        ok = false
-                        push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxItems", message: "array has ${elem_count} items > maxItems ${mx}" })
-                    }
-                },
-                .None => {},
+            if val_on {
+                match node.min_items {
+                    .Some(mn) => {
+                        if elem_count < mn {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "minItems", message: "array has ${elem_count} items < minItems ${mn}" })
+                        }
+                    },
+                    .None => {},
+                }
+                match node.max_items {
+                    .Some(mx) => {
+                        if elem_count > mx {
+                            ok = false
+                            push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "maxItems", message: "array has ${elem_count} items > maxItems ${mx}" })
+                        }
+                    },
+                    .None => {},
+                }
             }
         }
     }
 
     // Combinators & conditionals (with isolated error buffers for speculative branches)
     for sub_id in node.all_of {
-        let (sub_ok, sub_ann) = eval_schema_node(doc, sub_id, inst, inst_path, depth + 1u64, mut active, mut errors, need_ann)?
+        let (sub_ok, sub_ann) = eval_schema_node(doc, sub_id, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, need_ann)?
         if sub_ok {
             if need_ann { merge_ann(mut ann, sub_ann) }
         } else {
@@ -1405,7 +2225,7 @@ fn eval_schema_node_inner(
         let any_ok = false
         for sub_id in node.any_of {
             let branch_errs: Vec<SchemaErrorEntry> = Vec.new()
-            let (b_ok, b_ann) = eval_schema_node(doc, sub_id, inst, inst_path, depth + 1u64, mut active, mut branch_errs, need_ann)?
+            let (b_ok, b_ann) = eval_schema_node(doc, sub_id, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut branch_errs, need_ann)?
             if b_ok {
                 any_ok = true
                 if need_ann {
@@ -1426,7 +2246,7 @@ fn eval_schema_node_inner(
         let match_ann = empty_ann()
         for sub_id in node.one_of {
             let branch_errs: Vec<SchemaErrorEntry> = Vec.new()
-            let (b_ok, b_ann) = eval_schema_node(doc, sub_id, inst, inst_path, depth + 1u64, mut active, mut branch_errs, need_ann)?
+            let (b_ok, b_ann) = eval_schema_node(doc, sub_id, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut branch_errs, need_ann)?
             if b_ok {
                 matches = matches + 1u64
                 if need_ann && matches == 1u64 {
@@ -1445,7 +2265,7 @@ fn eval_schema_node_inner(
     match node.not_node {
         .Some(nid) => {
             let sub_errs: Vec<SchemaErrorEntry> = Vec.new()
-            let (sub_ok, _) = eval_schema_node(doc, nid, inst, inst_path, depth + 1u64, mut active, mut sub_errs, doc.has_uneval)?
+            let (sub_ok, _) = eval_schema_node(doc, nid, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut sub_errs, doc.has_uneval)?
             if sub_ok {
                 ok = false
                 push_schema_err(mut errors, SchemaErrorEntry { instance_path: inst_path.clone(), schema_path: node.schema_path.clone(), keyword: "not", message: "instance matched disallowed 'not' schema" })
@@ -1457,12 +2277,12 @@ fn eval_schema_node_inner(
     match node.if_node {
         .Some(iid) => {
             let if_errs: Vec<SchemaErrorEntry> = Vec.new()
-            let (if_ok, if_ann) = eval_schema_node(doc, iid, inst, inst_path, depth + 1u64, mut active, mut if_errs, need_ann)?
+            let (if_ok, if_ann) = eval_schema_node(doc, iid, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut if_errs, need_ann)?
             if if_ok {
                 if need_ann { merge_ann(mut ann, if_ann) }
                 match node.then_node {
                     .Some(tid) => {
-                        let (t_ok, t_ann) = eval_schema_node(doc, tid, inst, inst_path, depth + 1u64, mut active, mut errors, need_ann)?
+                        let (t_ok, t_ann) = eval_schema_node(doc, tid, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, need_ann)?
                         if t_ok {
                             if need_ann { merge_ann(mut ann, t_ann) }
                         } else {
@@ -1474,7 +2294,7 @@ fn eval_schema_node_inner(
             } else {
                 match node.else_node {
                     .Some(eid) => {
-                        let (e_ok, e_ann) = eval_schema_node(doc, eid, inst, inst_path, depth + 1u64, mut active, mut errors, need_ann)?
+                        let (e_ok, e_ann) = eval_schema_node(doc, eid, inst, inst_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, need_ann)?
                         if e_ok {
                             if need_ann { merge_ann(mut ann, e_ann) }
                         } else {
@@ -1503,7 +2323,7 @@ fn eval_schema_node_inner(
                     }
                     if !has_ann_prop(ann, key) {
                         let child_path = "${inst_path}/${escape_json_pointer(key)}"
-                        let (u_ok, _) = eval_schema_node(doc, node.uneval_props_node, f.value, child_path, depth + 1u64, mut active, mut errors, false)?
+                        let (u_ok, _) = eval_schema_node(doc, node.uneval_props_node, f.value, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                         if !u_ok {
                             ok = false
                         }
@@ -1527,7 +2347,7 @@ fn eval_schema_node_inner(
                 .Some(elem) => {
                     if !has_ann_item_idx(ann, idx) {
                         let child_path = "${inst_path}/${idx}"
-                        let (u_ok, _) = eval_schema_node(doc, node.uneval_items_node, elem, child_path, depth + 1u64, mut active, mut errors, false)?
+                        let (u_ok, _) = eval_schema_node(doc, node.uneval_items_node, elem, child_path, depth + 1u64, mut active, mut dyn_scopes, mut errors, false)?
                         if !u_ok {
                             ok = false
                         }
@@ -1547,8 +2367,9 @@ pub fn validate_schema_doc_with_instance(
     instance_cur: std.json.Cursor,
 ) -> SchemaValidationReport fails { MeterError } {
     let active: Vec<ActiveFrame> = Vec.new()
+    let dyn_scopes: Vec<str> = Vec.new()
     let errors: Vec<SchemaErrorEntry> = Vec.new()
-    let (valid, _) = eval_schema_node(doc, 0u64, instance_cur, "", 0u64, mut active, mut errors, doc.has_uneval)?
+    let (valid, _) = eval_schema_node(doc, 0u64, instance_cur, "", 0u64, mut active, mut dyn_scopes, mut errors, doc.has_uneval)?
     let error_count = errors.len()
     SchemaValidationReport {
         version: SCHEMA_VERSION,
@@ -1587,6 +2408,8 @@ pub fn validate_schema_request_cursor_cached(
     }
     let seen: u64 = 0u64
     let doc_opt: Option<SchemaDoc> = .None
+    let ext_raw_opt: Option<str> = .None
+    let schema_raw_opt: Option<str> = .None
     let report_opt: Option<SchemaValidationReport> = .None
     let it = root
     loop {
@@ -1601,7 +2424,13 @@ pub fn validate_schema_request_cursor_cached(
                     if (seen & 4u64) != 0u64 { fail .ValidationFailed { detail: "provide either 'schema' or 'schema_id', not both" } }
                     seen = seen | 1u64
                     validate_cursor_strict(f.value, 1u64)?
-                    doc_opt = .Some(compile_schema(f.value)?)
+                    let sraw_b = try { f.value.raw()? } catch {
+                        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed schema field", offset: it.offset() },
+                    }
+                    let sraw = try { std.text.from_utf8_slice(sraw_b)? } catch {
+                        std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8 in schema field", offset: it.offset() },
+                    }
+                    schema_raw_opt = .Some(sraw)
                 } else if f.key_eq("schema_id") {
                     if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'schema_id'", offset: it.offset() } }
                     if (seen & 1u64) != 0u64 { fail .ValidationFailed { detail: "provide either 'schema' or 'schema_id', not both" } }
@@ -1613,10 +2442,22 @@ pub fn validate_schema_request_cursor_cached(
                         .Some(d) => doc_opt = .Some(d),
                         .None => fail .SchemaError { detail: "unknown schema_id '${sid}'" },
                     }
+                } else if f.key_eq("external_schemas") {
+                    if (seen & 8u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'external_schemas'", offset: it.offset() } }
+                    seen = seen | 8u64
+                    validate_cursor_strict(f.value, 1u64)?
+                    let eraw_b = try { f.value.raw()? } catch {
+                        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed external_schemas field", offset: it.offset() },
+                    }
+                    let eraw = try { std.text.from_utf8_slice(eraw_b)? } catch {
+                        std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8 in external_schemas field", offset: it.offset() },
+                    }
+                    ext_raw_opt = .Some(eraw)
                 } else if f.key_eq("instance") {
                     if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'instance'", offset: it.offset() } }
                     seen = seen | 2u64
                     validate_cursor_strict(f.value, 1u64)?
+                    // Fast path when cached schema_id was already seen before instance
                     match doc_opt {
                         .Some(doc) => {
                             report_opt = .Some(validate_schema_doc_with_instance(doc, f.value)?)
@@ -1633,12 +2474,30 @@ pub fn validate_schema_request_cursor_cached(
     if (seen & 2u64) == 0u64 || ((seen & 1u64) == 0u64 && (seen & 4u64) == 0u64) {
         fail .ValidationFailed { detail: "ValidateSchemaRequest requires 'instance' and either 'schema' or 'schema_id'" }
     }
+    if (seen & 4u64) != 0u64 && (seen & 8u64) != 0u64 {
+        fail .ValidationFailed { detail: "external_schemas can only be used with inline 'schema', not 'schema_id'" }
+    }
     match report_opt {
         .Some(rep) => rep,
         .None => {
             let doc = match doc_opt {
                 .Some(d) => d,
-                .None => fail .ValidationFailed { detail: "missing schema" },
+                .None => {
+                    let sraw = match schema_raw_opt {
+                        .Some(s) => s,
+                        .None => fail .ValidationFailed { detail: "missing schema" },
+                    }
+                    let sb = std.bytes.of_str(sraw)
+                    let scur = std.json.Cursor.new(sb.view_of())
+                    match ext_raw_opt {
+                        .Some(eraw) => {
+                            let eb = std.bytes.of_str(eraw)
+                            let ecur = std.json.Cursor.new(eb.view_of())
+                            compile_schema_with_externals(scur, .Some(ecur))?
+                        },
+                        .None => compile_schema_with_externals(scur, .None)?,
+                    }
+                },
             }
             let inst_cur = try { root.field("instance")? } catch {
                 std.json.Bad { .. } => fail .ValidationFailed { detail: "missing instance" },

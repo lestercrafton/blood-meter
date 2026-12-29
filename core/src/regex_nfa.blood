@@ -1,0 +1,832 @@
+namespace core
+
+pub const MAX_NFA_STATES: u64 = 4096u64
+pub const MAX_REGEX_REPEAT: u64 = 256u64
+pub const NONE_STATE: u64 = 18446744073709551615u64
+
+@derive(Copy)
+pub struct CpRange {
+    lo: u32,
+    hi: u32,
+}
+
+pub struct CharClass {
+    negated: bool,
+    ranges: Vec<CpRange>,
+    has_digit: bool,
+    has_not_digit: bool,
+    has_word: bool,
+    has_not_word: bool,
+    has_space: bool,
+    has_not_space: bool,
+    has_letter: bool,
+    has_not_letter: bool,
+}
+
+priv fn empty_char_class(negated: bool) -> CharClass {
+    CharClass {
+        negated,
+        ranges: Vec.new(),
+        has_digit: false,
+        has_not_digit: false,
+        has_word: false,
+        has_not_word: false,
+        has_space: false,
+        has_not_space: false,
+        has_letter: false,
+        has_not_letter: false,
+    }
+}
+
+pub fn is_unicode_letter(cp: u32) -> bool {
+    if (cp >= 65u32 && cp <= 90u32) || (cp >= 97u32 && cp <= 122u32) {
+        return true
+    }
+    if cp < 192u32 {
+        return false
+    }
+    if (cp >= 0x00C0u32 && cp <= 0x00D6u32)
+        || (cp >= 0x00D8u32 && cp <= 0x00F6u32)
+        || (cp >= 0x00F8u32 && cp <= 0x02AFu32)
+        || (cp >= 0x0370u32 && cp <= 0x037Du32)
+        || (cp >= 0x037Fu32 && cp <= 0x03FFu32)
+        || (cp >= 0x0400u32 && cp <= 0x052Fu32)
+        || (cp >= 0x0531u32 && cp <= 0x0556u32)
+        || (cp >= 0x0560u32 && cp <= 0x0588u32)
+        || (cp >= 0x05D0u32 && cp <= 0x05EAu32)
+        || (cp >= 0x0620u32 && cp <= 0x064Au32)
+        || (cp >= 0x066Eu32 && cp <= 0x06D3u32)
+        || (cp >= 0x0904u32 && cp <= 0x0939u32)
+        || (cp >= 0x0958u32 && cp <= 0x0961u32)
+        || (cp >= 0x3041u32 && cp <= 0x3096u32)
+        || (cp >= 0x30A1u32 && cp <= 0x30FAu32)
+        || (cp >= 0x4E00u32 && cp <= 0x9FFFu32)
+        || (cp >= 0xAC00u32 && cp <= 0xD7AFu32)
+    {
+        return true
+    }
+    false
+}
+
+priv fn is_ascii_digit_cp(cp: u32) -> bool {
+    cp >= 48u32 && cp <= 57u32
+}
+
+priv fn is_ascii_word_cp(cp: u32) -> bool {
+    (cp >= 48u32 && cp <= 57u32)
+        || (cp >= 65u32 && cp <= 90u32)
+        || (cp >= 97u32 && cp <= 122u32)
+        || cp == 95u32
+}
+
+priv fn is_space_cp(cp: u32) -> bool {
+    cp == 32u32 || cp == 9u32 || cp == 10u32 || cp == 13u32 || cp == 11u32 || cp == 12u32
+}
+
+priv fn class_matches(cls: CharClass, cp: u32) -> bool {
+    let hit = false
+    if cls.has_digit && is_ascii_digit_cp(cp) { hit = true }
+    if !hit && cls.has_not_digit && !is_ascii_digit_cp(cp) { hit = true }
+    if !hit && cls.has_word && is_ascii_word_cp(cp) { hit = true }
+    if !hit && cls.has_not_word && !is_ascii_word_cp(cp) { hit = true }
+    if !hit && cls.has_space && is_space_cp(cp) { hit = true }
+    if !hit && cls.has_not_space && !is_space_cp(cp) { hit = true }
+    if !hit && cls.has_letter && is_unicode_letter(cp) { hit = true }
+    if !hit && cls.has_not_letter && !is_unicode_letter(cp) { hit = true }
+    if !hit {
+        let i: u64 = 0u64
+        let n = cls.ranges.len()
+        while i < n {
+            if cp >= cls.ranges[i].lo && cp <= cls.ranges[i].hi {
+                hit = true
+                break
+            }
+            i = i + 1u64
+        }
+    }
+    if cls.negated { !hit } else { hit }
+}
+
+// state kind: 0=Split, 1=Char, 2=AnyDot, 3=Class, 4=AnchorStart, 5=AnchorEnd, 6=Match
+@derive(Copy)
+pub struct NfaState {
+    kind: u8,
+    cp: u32,
+    class_id: u64,
+    out1: u64,
+    out2: u64,
+}
+
+pub struct RegexProg {
+    priv states: Vec<NfaState>,
+    priv classes: Vec<CharClass>,
+    priv start: u64,
+    priv anchored_start: bool,
+}
+
+priv fn decode_utf8_cps(s: str) -> Vec<u32> {
+    let bytes = std.bytes.of_str(s)
+    let n = bytes.len()
+    let cps: Vec<u32> = Vec.with_capacity(n)
+    let i: u64 = 0u64
+    while i < n {
+        let b0 = bytes[i].to_u32()
+        if b0 < 0x80u32 {
+            cps.push(b0)
+            i = i + 1u64
+        } else if b0 < 0xE0u32 && i + 1u64 < n {
+            let b1 = bytes[i + 1u64].to_u32()
+            cps.push(((b0 & 0x1Fu32) << 6u32) | (b1 & 0x3Fu32))
+            i = i + 2u64
+        } else if b0 < 0xF0u32 && i + 2u64 < n {
+            let b1 = bytes[i + 1u64].to_u32()
+            let b2 = bytes[i + 2u64].to_u32()
+            cps.push(((b0 & 0x0Fu32) << 12u32) | ((b1 & 0x3Fu32) << 6u32) | (b2 & 0x3Fu32))
+            i = i + 3u64
+        } else if i + 3u64 < n {
+            let b1 = bytes[i + 1u64].to_u32()
+            let b2 = bytes[i + 2u64].to_u32()
+            let b3 = bytes[i + 3u64].to_u32()
+            cps.push(((b0 & 0x07u32) << 18u32) | ((b1 & 0x3Fu32) << 12u32) | ((b2 & 0x3Fu32) << 6u32) | (b3 & 0x3Fu32))
+            i = i + 4u64
+        } else {
+            cps.push(0xFFFDu32)
+            i = i + 1u64
+        }
+    }
+    cps
+}
+
+@derive(Copy)
+priv struct PatchSlot {
+    state_idx: u64,
+    which: u8, // 1 = out1, 2 = out2
+}
+
+priv struct NfaFrag {
+    start: u64,
+    outs: Vec<PatchSlot>,
+}
+
+priv struct RegexParser {
+    cps: Vec<u32>,
+    pos: u64,
+    states: Vec<NfaState>,
+    classes: Vec<CharClass>,
+}
+
+priv fn add_state(mut p: RegexParser, kind: u8, cp: u32, class_id: u64, out1: u64, out2: u64) -> u64 fails { MeterError } {
+    if p.states.len() >= MAX_NFA_STATES {
+        fail .SchemaError { detail: "regex exceeds maximum NFA state limit (${MAX_NFA_STATES})" }
+    }
+    let id = p.states.len()
+    p.states.push(NfaState { kind, cp, class_id, out1, out2 })
+    id
+}
+
+priv fn patch_outs(mut p: RegexParser, outs: Vec<PatchSlot>, target: u64) {
+    let i: u64 = 0u64
+    let n = outs.len()
+    while i < n {
+        let s = outs[i].state_idx
+        if outs[i].which == 1u8 {
+            p.states[s].out1 = target
+        } else {
+            p.states[s].out2 = target
+        }
+        i = i + 1u64
+    }
+}
+
+priv fn append_outs(mut dst: Vec<PatchSlot>, src: Vec<PatchSlot>) {
+    let i: u64 = 0u64
+    let n = src.len()
+    while i < n {
+        dst.push(PatchSlot { state_idx: src[i].state_idx, which: src[i].which })
+        i = i + 1u64
+    }
+}
+
+priv fn single_out(state_idx: u64, which: u8) -> Vec<PatchSlot> {
+    let v: Vec<PatchSlot> = Vec.new()
+    v.push(PatchSlot { state_idx, which })
+    v
+}
+
+priv fn hex_val(cp: u32) -> Option<u32> {
+    if cp >= 48u32 && cp <= 57u32 {
+        .Some(cp - 48u32)
+    } else if cp >= 65u32 && cp <= 70u32 {
+        .Some(cp - 55u32)
+    } else if cp >= 97u32 && cp <= 102u32 {
+        .Some(cp - 87u32)
+    } else {
+        .None
+    }
+}
+
+priv fn parse_hex_exact(mut p: RegexParser, count: u64) -> u32 fails { MeterError } {
+    let val: u32 = 0u32
+    let i: u64 = 0u64
+    while i < count {
+        if p.pos >= p.cps.len() {
+            fail .SchemaError { detail: "truncated hex escape in regex" }
+        }
+        match hex_val(p.cps[p.pos]) {
+            .Some(d) => val = (val << 4u32) | d,
+            .None => fail .SchemaError { detail: "invalid hex digit in regex escape" },
+        }
+        p.pos = p.pos + 1u64
+        i = i + 1u64
+    }
+    val
+}
+
+priv fn read_prop_name(mut p: RegexParser) -> str fails { MeterError } {
+    if p.pos >= p.cps.len() || p.cps[p.pos] != 123u32 {
+        fail .SchemaError { detail: "expected '{' after \\p or \\P in regex" }
+    }
+    p.pos = p.pos + 1u64
+    let buf = std.bytes.Bytes.new()
+    while p.pos < p.cps.len() && p.cps[p.pos] != 125u32 {
+        let cp = p.cps[p.pos]
+        if cp > 127u32 {
+            fail .SchemaError { detail: "invalid character in regex Unicode property name" }
+        }
+        buf.push_byte(cp.to_u8())
+        p.pos = p.pos + 1u64
+    }
+    if p.pos >= p.cps.len() || p.cps[p.pos] != 125u32 {
+        fail .SchemaError { detail: "unclosed \\p{...} in regex" }
+    }
+    p.pos = p.pos + 1u64
+    try { buf.into_str()? } catch {
+        std.Malformed { .. } => fail .SchemaError { detail: "invalid Unicode property name" },
+    }
+}
+
+priv fn parse_class_escape(mut p: RegexParser, mut cls: CharClass) -> Option<u32> fails { MeterError } {
+    if p.pos >= p.cps.len() {
+        fail .SchemaError { detail: "trailing backslash in regex" }
+    }
+    let ch = p.cps[p.pos]
+    p.pos = p.pos + 1u64
+    if ch == 100u32 { // 'd'
+        cls.has_digit = true
+        .None
+    } else if ch == 68u32 { // 'D'
+        cls.has_not_digit = true
+        .None
+    } else if ch == 119u32 { // 'w'
+        cls.has_word = true
+        .None
+    } else if ch == 87u32 { // 'W'
+        cls.has_not_word = true
+        .None
+    } else if ch == 115u32 { // 's'
+        cls.has_space = true
+        .None
+    } else if ch == 83u32 { // 'S'
+        cls.has_not_space = true
+        .None
+    } else if ch == 112u32 || ch == 80u32 { // 'p' or 'P'
+        let pname = read_prop_name(mut p)?
+        if pname == "Letter" || pname == "L" {
+            if ch == 112u32 {
+                cls.has_letter = true
+            } else {
+                cls.has_not_letter = true
+            }
+            .None
+        } else {
+            fail .SchemaError { detail: "unsupported Unicode property escape '\\p{${pname}}' in regex" }
+        }
+    } else if ch == 110u32 {
+        .Some(10u32)
+    } else if ch == 114u32 {
+        .Some(13u32)
+    } else if ch == 116u32 {
+        .Some(9u32)
+    } else if ch == 102u32 {
+        .Some(12u32)
+    } else if ch == 118u32 {
+        .Some(11u32)
+    } else if ch == 120u32 { // \xHH
+        .Some(parse_hex_exact(mut p, 2u64)?)
+    } else if ch == 117u32 { // \uHHHH or \u{H...}
+        if p.pos < p.cps.len() && p.cps[p.pos] == 123u32 {
+            p.pos = p.pos + 1u64
+            let val: u32 = 0u32
+            let digits: u64 = 0u64
+            while p.pos < p.cps.len() && p.cps[p.pos] != 125u32 {
+                match hex_val(p.cps[p.pos]) {
+                    .Some(d) => val = (val << 4u32) | d,
+                    .None => fail .SchemaError { detail: "invalid \\u{...} escape in regex" },
+                }
+                digits = digits + 1u64
+                if digits > 6u64 {
+                    fail .SchemaError { detail: "invalid \\u{...} codepoint in regex" }
+                }
+                p.pos = p.pos + 1u64
+            }
+            if digits == 0u64 || p.pos >= p.cps.len() || p.cps[p.pos] != 125u32 || val > 0x10FFFFu32 {
+                fail .SchemaError { detail: "unclosed or invalid \\u{...} escape in regex" }
+            }
+            p.pos = p.pos + 1u64
+            .Some(val)
+        } else {
+            .Some(parse_hex_exact(mut p, 4u64)?)
+        }
+    } else {
+        .Some(ch)
+    }
+}
+
+priv fn parse_char_class(mut p: RegexParser) -> u64 fails { MeterError } {
+    // caller already consumed '['
+    let negated = false
+    if p.pos < p.cps.len() && p.cps[p.pos] == 94u32 {
+        negated = true
+        p.pos = p.pos + 1u64
+    }
+    let cls = empty_char_class(negated)
+    let first = true
+    while p.pos < p.cps.len() {
+        let ch = p.cps[p.pos]
+        if ch == 93u32 && !first {
+            p.pos = p.pos + 1u64
+            let cid = p.classes.len()
+            p.classes.push(move cls)
+            return cid
+        }
+        first = false
+        let lo_opt: Option<u32> = .None
+        if ch == 92u32 {
+            p.pos = p.pos + 1u64
+            lo_opt = parse_class_escape(mut p, mut cls)?
+        } else {
+            p.pos = p.pos + 1u64
+            lo_opt = .Some(ch)
+        }
+        match lo_opt {
+            .None => {},
+            .Some(lo) => {
+                if p.pos + 1u64 < p.cps.len() && p.cps[p.pos] == 45u32 && p.cps[p.pos + 1u64] != 93u32 {
+                    p.pos = p.pos + 1u64 // consume '-'
+                    let hi: u32 = 0u32
+                    if p.cps[p.pos] == 92u32 {
+                        p.pos = p.pos + 1u64
+                        match parse_class_escape(mut p, mut cls)? {
+                            .Some(h) => hi = h,
+                            .None => fail .SchemaError { detail: "invalid character class range end in regex" },
+                        }
+                    } else {
+                        hi = p.cps[p.pos]
+                        p.pos = p.pos + 1u64
+                    }
+                    if lo > hi {
+                        fail .SchemaError { detail: "inverted character class range in regex" }
+                    }
+                    cls.ranges.push(CpRange { lo, hi })
+                } else {
+                    cls.ranges.push(CpRange { lo, hi: lo })
+                }
+            },
+        }
+    }
+    fail .SchemaError { detail: "unclosed character class '[' in regex" }
+}
+
+priv fn clone_atom_subgraph(mut p: RegexParser, orig_start: u64, orig_end_states: u64, orig_outs: Vec<PatchSlot>) -> NfaFrag fails { MeterError } {
+    // Clones states [orig_start .. orig_end_states) shifting internal links by delta.
+    let count = orig_end_states - orig_start
+    let base = p.states.len()
+    if base + count > MAX_NFA_STATES {
+        fail .SchemaError { detail: "regex repetition exceeds maximum NFA state limit" }
+    }
+    let delta = base - orig_start
+    let i: u64 = 0u64
+    while i < count {
+        let st = p.states[orig_start + i]
+        let no1 = if st.out1 >= orig_start && st.out1 < orig_end_states { st.out1 + delta } else { st.out1 }
+        let no2 = if st.out2 >= orig_start && st.out2 < orig_end_states { st.out2 + delta } else { st.out2 }
+        p.states.push(NfaState {
+            kind: st.kind,
+            cp: st.cp,
+            class_id: st.class_id,
+            out1: no1,
+            out2: no2,
+        })
+        i = i + 1u64
+    }
+    let new_outs: Vec<PatchSlot> = Vec.new()
+    let j: u64 = 0u64
+    while j < orig_outs.len() {
+        new_outs.push(PatchSlot {
+            state_idx: orig_outs[j].state_idx + delta,
+            which: orig_outs[j].which,
+        })
+        j = j + 1u64
+    }
+    NfaFrag { start: orig_start + delta, outs: new_outs }
+}
+
+priv fn parse_uint_digits(mut p: RegexParser) -> Option<u64> fails { MeterError } {
+    let val: u64 = 0u64
+    let seen = false
+    while p.pos < p.cps.len() && p.cps[p.pos] >= 48u32 && p.cps[p.pos] <= 57u32 {
+        seen = true
+        val = val * 10u64 + (p.cps[p.pos] - 48u32).to_u64()
+        if val > MAX_REGEX_REPEAT {
+            fail .SchemaError { detail: "regex repetition count exceeds maximum ${MAX_REGEX_REPEAT}" }
+        }
+        p.pos = p.pos + 1u64
+    }
+    if seen { .Some(val) } else { .None }
+}
+
+priv fn make_empty_frag(mut p: RegexParser) -> NfaFrag fails { MeterError } {
+    // Use a harmless epsilon-like split pointing both outs to same patch slot?
+    // Even simpler: Anchor or Split with out1=out2 patched to next.
+    let s = add_state(mut p, 0u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
+    let outs: Vec<PatchSlot> = Vec.new()
+    outs.push(PatchSlot { state_idx: s, which: 1u8 })
+    outs.push(PatchSlot { state_idx: s, which: 2u8 })
+    NfaFrag { start: s, outs }
+}
+
+priv fn parse_atom(mut p: RegexParser) -> NfaFrag fails { MeterError } {
+    let ch = p.cps[p.pos]
+    p.pos = p.pos + 1u64
+    if ch == 46u32 { // '.'
+        let s = add_state(mut p, 2u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
+        NfaFrag { start: s, outs: single_out(s, 1u8) }
+    } else if ch == 94u32 { // '^'
+        let s = add_state(mut p, 4u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
+        NfaFrag { start: s, outs: single_out(s, 1u8) }
+    } else if ch == 36u32 { // '$'
+        let s = add_state(mut p, 5u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
+        NfaFrag { start: s, outs: single_out(s, 1u8) }
+    } else if ch == 40u32 { // '(' or '(?:'
+        if p.pos + 1u64 < p.cps.len() && p.cps[p.pos] == 63u32 && p.cps[p.pos + 1u64] == 58u32 {
+            p.pos = p.pos + 2u64
+        }
+        let inner = parse_alt(mut p)?
+        if p.pos >= p.cps.len() || p.cps[p.pos] != 41u32 {
+            fail .SchemaError { detail: "unclosed group '(' in regex" }
+        }
+        p.pos = p.pos + 1u64
+        inner
+    } else if ch == 91u32 { // '['
+        let cid = parse_char_class(mut p)?
+        let s = add_state(mut p, 3u8, 0u32, cid, NONE_STATE, NONE_STATE)?
+        NfaFrag { start: s, outs: single_out(s, 1u8) }
+    } else if ch == 92u32 { // '\'
+        let cls = empty_char_class(false)
+        match parse_class_escape(mut p, mut cls)? {
+            .Some(cp) => {
+                let s = add_state(mut p, 1u8, cp, 0u64, NONE_STATE, NONE_STATE)?
+                NfaFrag { start: s, outs: single_out(s, 1u8) }
+            },
+            .None => {
+                let cid = p.classes.len()
+                p.classes.push(move cls)
+                let s = add_state(mut p, 3u8, 0u32, cid, NONE_STATE, NONE_STATE)?
+                NfaFrag { start: s, outs: single_out(s, 1u8) }
+            },
+        }
+    } else if ch == 42u32 || ch == 43u32 || ch == 63u32 {
+        fail .SchemaError { detail: "nothing to repeat before quantifier in regex" }
+    } else {
+        let s = add_state(mut p, 1u8, ch, 0u64, NONE_STATE, NONE_STATE)?
+        NfaFrag { start: s, outs: single_out(s, 1u8) }
+    }
+}
+
+priv fn parse_quantified(mut p: RegexParser) -> NfaFrag fails { MeterError } {
+    let atom_start_idx = p.states.len()
+    let frag = parse_atom(mut p)?
+    let atom_end_idx = p.states.len()
+    if p.pos >= p.cps.len() {
+        return frag
+    }
+    let ch = p.cps[p.pos]
+    if ch == 42u32 { // '*'
+        p.pos = p.pos + 1u64
+        if p.pos < p.cps.len() && p.cps[p.pos] == 63u32 { p.pos = p.pos + 1u64 }
+        let s = add_state(mut p, 0u8, 0u32, 0u64, frag.start, NONE_STATE)?
+        patch_outs(mut p, frag.outs, s)
+        NfaFrag { start: s, outs: single_out(s, 2u8) }
+    } else if ch == 43u32 { // '+'
+        p.pos = p.pos + 1u64
+        if p.pos < p.cps.len() && p.cps[p.pos] == 63u32 { p.pos = p.pos + 1u64 }
+        let s = add_state(mut p, 0u8, 0u32, 0u64, frag.start, NONE_STATE)?
+        patch_outs(mut p, frag.outs, s)
+        NfaFrag { start: frag.start, outs: single_out(s, 2u8) }
+    } else if ch == 63u32 { // '?'
+        p.pos = p.pos + 1u64
+        if p.pos < p.cps.len() && p.cps[p.pos] == 63u32 { p.pos = p.pos + 1u64 }
+        let s = add_state(mut p, 0u8, 0u32, 0u64, frag.start, NONE_STATE)?
+        let outs = frag.outs
+        outs.push(PatchSlot { state_idx: s, which: 2u8 })
+        NfaFrag { start: s, outs }
+    } else if ch == 123u32 { // '{m}', '{m,}', '{m,n}'
+        let saved_pos = p.pos
+        p.pos = p.pos + 1u64
+        let min_opt = parse_uint_digits(mut p)?
+        match min_opt {
+            .None => {
+                p.pos = saved_pos
+                frag
+            },
+            .Some(min_rep) => {
+                let max_opt: Option<u64> = .Some(min_rep)
+                let valid_brace = false
+                if p.pos < p.cps.len() && p.cps[p.pos] == 125u32 {
+                    p.pos = p.pos + 1u64
+                    valid_brace = true
+                } else if p.pos < p.cps.len() && p.cps[p.pos] == 44u32 {
+                    p.pos = p.pos + 1u64
+                    if p.pos < p.cps.len() && p.cps[p.pos] == 125u32 {
+                        p.pos = p.pos + 1u64
+                        max_opt = .None
+                        valid_brace = true
+                    } else {
+                        let m2 = parse_uint_digits(mut p)?
+                        if p.pos < p.cps.len() && p.cps[p.pos] == 125u32 {
+                            p.pos = p.pos + 1u64
+                            max_opt = m2
+                            valid_brace = true
+                        }
+                    }
+                }
+                if !valid_brace {
+                    p.pos = saved_pos
+                    return frag
+                }
+                if p.pos < p.cps.len() && p.cps[p.pos] == 63u32 { p.pos = p.pos + 1u64 }
+                match max_opt {
+                    .Some(max_rep) => {
+                        if min_rep > max_rep {
+                            fail .SchemaError { detail: "invalid regex quantifier {${min_rep},${max_rep}}: min > max" }
+                        }
+                    },
+                    .None => {},
+                }
+                // Save original outs to clone from
+                let orig_outs: Vec<PatchSlot> = Vec.new()
+                append_outs(mut orig_outs, frag.outs)
+
+                // Build required copies (min_rep)
+                let acc_valid = false
+                let acc_start: u64 = 0u64
+                let acc_outs: Vec<PatchSlot> = Vec.new()
+                let k: u64 = 0u64
+                while k < min_rep {
+                    let piece = if k == 0u64 {
+                        let o0: Vec<PatchSlot> = Vec.new()
+                        append_outs(mut o0, orig_outs)
+                        NfaFrag { start: frag.start, outs: o0 }
+                    } else {
+                        clone_atom_subgraph(mut p, atom_start_idx, atom_end_idx, orig_outs)?
+                    }
+                    if !acc_valid {
+                        acc_start = piece.start
+                        acc_outs = piece.outs
+                        acc_valid = true
+                    } else {
+                        patch_outs(mut p, acc_outs, piece.start)
+                        acc_outs = piece.outs
+                    }
+                    k = k + 1u64
+                }
+
+                match max_opt {
+                    .None => {
+                        // {min_rep,}
+                        let tail_atom = if min_rep == 0u64 {
+                            let o0: Vec<PatchSlot> = Vec.new()
+                            append_outs(mut o0, orig_outs)
+                            NfaFrag { start: frag.start, outs: o0 }
+                        } else {
+                            clone_atom_subgraph(mut p, atom_start_idx, atom_end_idx, orig_outs)?
+                        }
+                        let sp = add_state(mut p, 0u8, 0u32, 0u64, tail_atom.start, NONE_STATE)?
+                        patch_outs(mut p, tail_atom.outs, sp)
+                        if !acc_valid {
+                            NfaFrag { start: sp, outs: single_out(sp, 2u8) }
+                        } else {
+                            patch_outs(mut p, acc_outs, sp)
+                            NfaFrag { start: acc_start, outs: single_out(sp, 2u8) }
+                        }
+                    },
+                    .Some(max_rep) => {
+                        let opt_count = max_rep - min_rep
+                        if opt_count == 0u64 && !acc_valid {
+                            return make_empty_frag(mut p)?
+                        }
+                        let j: u64 = 0u64
+                        while j < opt_count {
+                            let piece = if min_rep == 0u64 && j == 0u64 {
+                                let o0: Vec<PatchSlot> = Vec.new()
+                                append_outs(mut o0, orig_outs)
+                                NfaFrag { start: frag.start, outs: o0 }
+                            } else {
+                                clone_atom_subgraph(mut p, atom_start_idx, atom_end_idx, orig_outs)?
+                            }
+                            let sp = add_state(mut p, 0u8, 0u32, 0u64, piece.start, NONE_STATE)?
+                            let opt_outs = piece.outs
+                            opt_outs.push(PatchSlot { state_idx: sp, which: 2u8 })
+                            if !acc_valid {
+                                acc_start = sp
+                                acc_outs = opt_outs
+                                acc_valid = true
+                            } else {
+                                patch_outs(mut p, acc_outs, sp)
+                                acc_outs = opt_outs
+                            }
+                            j = j + 1u64
+                        }
+                        NfaFrag { start: acc_start, outs: acc_outs }
+                    },
+                }
+            },
+        }
+    } else {
+        frag
+    }
+}
+
+priv fn parse_concat(mut p: RegexParser) -> NfaFrag fails { MeterError } {
+    let has_any = false
+    let start: u64 = 0u64
+    let outs: Vec<PatchSlot> = Vec.new()
+    while p.pos < p.cps.len() {
+        let ch = p.cps[p.pos]
+        if ch == 124u32 || ch == 41u32 { // '|' or ')'
+            break
+        }
+        let next = parse_quantified(mut p)?
+        if !has_any {
+            start = next.start
+            outs = next.outs
+            has_any = true
+        } else {
+            patch_outs(mut p, outs, next.start)
+            outs = next.outs
+        }
+    }
+    if !has_any {
+        make_empty_frag(mut p)?
+    } else {
+        NfaFrag { start, outs }
+    }
+}
+
+priv fn parse_alt(mut p: RegexParser) -> NfaFrag fails { MeterError } {
+    let left = parse_concat(mut p)?
+    while p.pos < p.cps.len() && p.cps[p.pos] == 124u32 {
+        p.pos = p.pos + 1u64
+        let right = parse_concat(mut p)?
+        let sp = add_state(mut p, 0u8, 0u32, 0u64, left.start, right.start)?
+        let merged: Vec<PatchSlot> = Vec.new()
+        append_outs(mut merged, left.outs)
+        append_outs(mut merged, right.outs)
+        left = NfaFrag { start: sp, outs: merged }
+    }
+    left
+}
+
+pub fn compile_regex(pattern: str) -> RegexProg fails { MeterError } {
+    let parser = RegexParser {
+        cps: decode_utf8_cps(pattern),
+        pos: 0u64,
+        states: Vec.new(),
+        classes: Vec.new(),
+    }
+    let root = parse_alt(mut parser)?
+    if parser.pos < parser.cps.len() {
+        fail .SchemaError { detail: "unexpected ')' in regex '${pattern}'" }
+    }
+    let match_id = add_state(mut parser, 6u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
+    patch_outs(mut parser, root.outs, match_id)
+    let anchored_start = parser.states[root.start].kind == 4u8
+    RegexProg {
+        states: parser.states,
+        classes: parser.classes,
+        start: root.start,
+        anchored_start,
+    }
+}
+
+priv fn add_eps_state(
+    prog: RegexProg,
+    s: u64,
+    pos: u64,
+    text_len: u64,
+    mut list: Vec<u64>,
+    mut seen: Vec<bool>,
+) -> bool {
+    if s == NONE_STATE || seen[s] {
+        return false
+    }
+    seen[s] = true
+    let st = prog.states[s]
+    if st.kind == 6u8 { // Match
+        return true
+    } else if st.kind == 0u8 { // Split
+        if add_eps_state(prog, st.out1, pos, text_len, mut list, mut seen) {
+            return true
+        }
+        if add_eps_state(prog, st.out2, pos, text_len, mut list, mut seen) {
+            return true
+        }
+        false
+    } else if st.kind == 4u8 { // AnchorStart '^'
+        if pos == 0u64 {
+            add_eps_state(prog, st.out1, pos, text_len, mut list, mut seen)
+        } else {
+            false
+        }
+    } else if st.kind == 5u8 { // AnchorEnd '$'
+        if pos == text_len {
+            add_eps_state(prog, st.out1, pos, text_len, mut list, mut seen)
+        } else {
+            false
+        }
+    } else {
+        list.push(s)
+        false
+    }
+}
+
+priv fn reset_seen(mut seen: Vec<bool>) {
+    let i: u64 = 0u64
+    let n = seen.len()
+    while i < n {
+        seen[i] = false
+        i = i + 1u64
+    }
+}
+
+pub fn regex_is_match(prog: RegexProg, text: str) -> bool {
+    let cps = decode_utf8_cps(text)
+    let text_len = cps.len()
+    let num_states = prog.states.len()
+    let cur: Vec<u64> = Vec.with_capacity(num_states)
+    let nxt: Vec<u64> = Vec.with_capacity(num_states)
+    let seen: Vec<bool> = Vec.with_capacity(num_states)
+    let k: u64 = 0u64
+    while k < num_states {
+        seen.push(false)
+        k = k + 1u64
+    }
+
+    let pos: u64 = 0u64
+    loop {
+        if pos == 0u64 || !prog.anchored_start {
+            if add_eps_state(prog, prog.start, pos, text_len, mut cur, mut seen) {
+                return true
+            }
+        }
+        if pos >= text_len {
+            break
+        }
+        let cp = cps[pos]
+        nxt.clear()
+        reset_seen(mut seen)
+        let i: u64 = 0u64
+        let cn = cur.len()
+        while i < cn {
+            let st = prog.states[cur[i]]
+            let matched = false
+            if st.kind == 1u8 {
+                matched = st.cp == cp
+            } else if st.kind == 2u8 {
+                matched = cp != 10u32 && cp != 13u32
+            } else if st.kind == 3u8 {
+                matched = class_matches(prog.classes[st.class_id], cp)
+            }
+            if matched {
+                if add_eps_state(prog, st.out1, pos + 1u64, text_len, mut nxt, mut seen) {
+                    return true
+                }
+            }
+            i = i + 1u64
+        }
+        cur.clear()
+        reset_seen(mut seen)
+        let j: u64 = 0u64
+        let nn = nxt.len()
+        while j < nn {
+            cur.push(nxt[j])
+            seen[nxt[j]] = true
+            j = j + 1u64
+        }
+        if cur.is_empty() && prog.anchored_start {
+            return false
+        }
+        pos = pos + 1u64
+    }
+    false
+}

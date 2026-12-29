@@ -11,7 +11,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 SCHEMA_VERSION = "blood-meter/v1"
 MAX_INPUT_BYTES = 1_048_576
 MAX_JSON_DEPTH = 128

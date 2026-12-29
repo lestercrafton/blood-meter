@@ -247,7 +247,8 @@ fn handle_register_schema(root: std.json.Cursor, mut cache: SchemaCache) -> str 
     }
     let seen: u64 = 0u64
     let sid_opt: Option<str> = .None
-    let doc_opt: Option<SchemaDoc> = .None
+    let sraw_opt: Option<str> = .None
+    let eraw_opt: Option<str> = .None
     let it = root
     loop {
         let f_opt = try { it.next_field()? } catch {
@@ -266,7 +267,25 @@ fn handle_register_schema(root: std.json.Cursor, mut cache: SchemaCache) -> str 
                 } else if f.key_eq("schema") {
                     if (seen & 2u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'schema'", offset: it.offset() } }
                     seen = seen | 2u64
-                    doc_opt = .Some(compile_schema_from_cursor(f.value)?)
+                    validate_cursor_strict(f.value, 1u64)?
+                    let sraw_b = try { f.value.raw()? } catch {
+                        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed schema field", offset: it.offset() },
+                    }
+                    let sraw = try { std.text.from_utf8_slice(sraw_b)? } catch {
+                        std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8 in schema field", offset: it.offset() },
+                    }
+                    sraw_opt = .Some(sraw)
+                } else if f.key_eq("external_schemas") {
+                    if (seen & 4u64) != 0u64 { fail .InvalidJson { detail: "duplicate field 'external_schemas'", offset: it.offset() } }
+                    seen = seen | 4u64
+                    validate_cursor_strict(f.value, 1u64)?
+                    let eraw_b = try { f.value.raw()? } catch {
+                        std.json.Bad { .. } => fail .InvalidJson { detail: "malformed external_schemas field", offset: it.offset() },
+                    }
+                    let eraw = try { std.text.from_utf8_slice(eraw_b)? } catch {
+                        std.Malformed { .. } => fail .InvalidJson { detail: "invalid UTF-8 in external_schemas field", offset: it.offset() },
+                    }
+                    eraw_opt = .Some(eraw)
                 } else if f.key_eq("op") || f.key_eq("id") {
                 } else {
                     fail .ValidationFailed { detail: "unknown field in register-schema request" }
@@ -274,16 +293,26 @@ fn handle_register_schema(root: std.json.Cursor, mut cache: SchemaCache) -> str 
             },
         }
     }
-    if seen != 3u64 {
+    if (seen & 3u64) != 3u64 {
         fail .ValidationFailed { detail: "register-schema requires 'schema_id' and 'schema'" }
     }
     let sid = match sid_opt {
         .Some(s) => s,
         .None => fail .ValidationFailed { detail: "missing schema_id" },
     }
-    let doc = match doc_opt {
-        .Some(d) => d,
+    let sraw = match sraw_opt {
+        .Some(s) => s,
         .None => fail .ValidationFailed { detail: "missing schema" },
+    }
+    let sb = std.bytes.of_str(sraw)
+    let scur = std.json.Cursor.new(sb.view_of())
+    let doc = match eraw_opt {
+        .Some(eraw) => {
+            let eb = std.bytes.of_str(eraw)
+            let ecur = std.json.Cursor.new(eb.view_of())
+            compile_schema_from_cursor_with_externals(scur, ecur)?
+        },
+        .None => compile_schema_from_cursor(scur)?,
     }
     cache.insert(sid, move doc)?
     let w = std.json.Writer.with_capacity(sid.len() + 96u64)

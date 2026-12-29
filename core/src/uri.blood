@@ -1,0 +1,406 @@
+namespace core
+
+priv fn str_slice(s: str, start: u64, end_idx: u64) -> str {
+    if start >= end_idx || start >= s.len() {
+        return ""
+    }
+    let lim = if end_idx > s.len() { s.len() } else { end_idx }
+    let out = std.bytes.Bytes.with_capacity(lim - start)
+    let i = start
+    while i < lim {
+        out.push_byte(s.byte(i))
+        i = i + 1u64
+    }
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+pub fn split_uri_fragment(uri: str) -> (str, str) {
+    let n = uri.len()
+    let i: u64 = 0u64
+    while i < n {
+        if uri.byte(i) == 35u8 { // '#'
+            return (str_slice(uri, 0u64, i), str_slice(uri, i + 1u64, n))
+        }
+        i = i + 1u64
+    }
+    (uri.clone(), "")
+}
+
+pub fn strip_empty_fragment(uri: str) -> str {
+    let (base, frag) = split_uri_fragment(uri)
+    if frag.is_empty() { base } else { uri.clone() }
+}
+
+priv fn is_uri_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+priv fn is_uri_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn find_scheme_colon(s: str) -> Option<u64> {
+    let n = s.len()
+    if n < 2u64 || !is_uri_alpha(s.byte(0u64)) {
+        return .None
+    }
+    let i: u64 = 1u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 58u8 { // ':'
+            return .Some(i)
+        }
+        if !(is_uri_alpha(b) || is_uri_digit(b) || b == 43u8 || b == 45u8 || b == 46u8) {
+            return .None
+        }
+        i = i + 1u64
+    }
+    .None
+}
+
+pub fn is_absolute_uri(s: str) -> bool {
+    match find_scheme_colon(s) {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+priv fn remove_dot_segments(path: str) -> str {
+    let segs: Vec<str> = Vec.new()
+    let leading_slash = !path.is_empty() && path.byte(0u64) == 47u8
+    let trailing_slash = !path.is_empty() && path.byte(path.len() - 1u64) == 47u8
+    let n = path.len()
+    let i: u64 = if leading_slash { 1u64 } else { 0u64 }
+    let start = i
+    while i <= n {
+        let at_end = i == n
+        if at_end || path.byte(i) == 47u8 {
+            let seg = str_slice(path, start, i)
+            if seg == ".." {
+                if !segs.is_empty() {
+                    let keep: Vec<str> = Vec.new()
+                    let sk: u64 = 0u64
+                    let lim = segs.len() - 1u64
+                    while sk < lim {
+                        keep.push(segs[sk].clone())
+                        sk = sk + 1u64
+                    }
+                    segs = keep
+                }
+                if at_end { trailing_slash = true }
+            } else if seg == "." {
+                if at_end { trailing_slash = true }
+            } else if !seg.is_empty() || !at_end {
+                segs.push(seg)
+            }
+            start = i + 1u64
+        }
+        i = i + 1u64
+    }
+    let out = std.bytes.Bytes.with_capacity(n + 2u64)
+    if leading_slash { out.push_byte(47u8) }
+    let k: u64 = 0u64
+    let sn = segs.len()
+    while k < sn {
+        if k > 0u64 { out.push_byte(47u8) }
+        out.push_str(segs[k])
+        k = k + 1u64
+    }
+    if trailing_slash && sn > 0u64 {
+        out.push_byte(47u8)
+    } else if trailing_slash && sn == 0u64 && !leading_slash {
+        out.push_byte(47u8)
+    }
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => path.clone(),
+    }
+}
+
+priv fn split_uri_components(u: str) -> (str, str, str, str, str) {
+    // returns (scheme_with_colon, authority_with_slashes, path, query_with_q, frag_with_hash)
+    let (no_frag, frag_body) = split_uri_fragment(u)
+    let has_frag = u.len() > no_frag.len()
+    let frag = if has_frag { "#${frag_body}" } else { "" }
+
+    let q_idx: Option<u64> = .None
+    let nf_len = no_frag.len()
+    let qi: u64 = 0u64
+    while qi < nf_len {
+        if no_frag.byte(qi) == 63u8 { // '?'
+            q_idx = .Some(qi)
+            break
+        }
+        qi = qi + 1u64
+    }
+    let (no_q, query) = match q_idx {
+        .Some(idx) => (str_slice(no_frag, 0u64, idx), str_slice(no_frag, idx, nf_len)),
+        .None => (no_frag.clone(), ""),
+    }
+
+    let (scheme, rest) = match find_scheme_colon(no_q) {
+        .Some(ci) => (str_slice(no_q, 0u64, ci + 1u64), str_slice(no_q, ci + 1u64, no_q.len())),
+        .None => ("", no_q.clone()),
+    }
+
+    let authority = ""
+    let path = rest.clone()
+    if rest.len() >= 2u64 && rest.byte(0u64) == 47u8 && rest.byte(1u64) == 47u8 {
+        let p_idx = rest.len()
+        let pi: u64 = 2u64
+        while pi < rest.len() {
+            if rest.byte(pi) == 47u8 {
+                p_idx = pi
+                break
+            }
+            pi = pi + 1u64
+        }
+        authority = str_slice(rest, 0u64, p_idx)
+        path = str_slice(rest, p_idx, rest.len())
+    }
+    (scheme, authority, path, query, frag)
+}
+
+pub fn resolve_uri_ref(base: str, rel: str) -> str {
+    if rel.is_empty() {
+        let (b_no_frag, _) = split_uri_fragment(base)
+        return b_no_frag
+    }
+    if rel.byte(0u64) == 35u8 { // '#...'
+        let (b_no_frag, _) = split_uri_fragment(base)
+        return "${b_no_frag}${rel}"
+    }
+    if is_absolute_uri(rel) {
+        let (rs, ra, rp, rq, rf) = split_uri_components(rel)
+        if ra.is_empty() && !rp.starts_with("/") {
+            // opaque URI like urn:uuid:...
+            return rel.clone()
+        }
+        let cp = remove_dot_segments(rp)
+        return "${rs}${ra}${cp}${rq}${rf}"
+    }
+    if base.is_empty() {
+        return rel.clone()
+    }
+    let (bs, ba, bp, bq, _) = split_uri_components(base)
+    let (_, ra, rp, rq, rf) = split_uri_components(rel)
+    if !ra.is_empty() {
+        return "${bs}${ra}${remove_dot_segments(rp)}${rq}${rf}"
+    }
+    if rp.is_empty() {
+        let q = if !rq.is_empty() { rq } else { bq }
+        return "${bs}${ba}${bp}${q}${rf}"
+    }
+    let merged = if rp.byte(0u64) == 47u8 {
+        remove_dot_segments(rp)
+    } else if !ba.is_empty() && bp.is_empty() {
+        remove_dot_segments("/${rp}")
+    } else {
+        // Find last '/' in base path
+        let last_slash: Option<u64> = .None
+        let i: u64 = 0u64
+        while i < bp.len() {
+            if bp.byte(i) == 47u8 {
+                last_slash = .Some(i)
+            }
+            i = i + 1u64
+        }
+        let prefix = match last_slash {
+            .Some(ls) => str_slice(bp, 0u64, ls + 1u64),
+            .None => "",
+        }
+        remove_dot_segments("${prefix}${rp}")
+    }
+    "${bs}${ba}${merged}${rq}${rf}"
+}
+
+priv fn hex_digit_u8(b: u8) -> Option<u8> {
+    if b >= 48u8 && b <= 57u8 {
+        .Some(b - 48u8)
+    } else if b >= 65u8 && b <= 70u8 {
+        .Some(b - 55u8)
+    } else if b >= 97u8 && b <= 102u8 {
+        .Some(b - 87u8)
+    } else {
+        .None
+    }
+}
+
+pub fn percent_decode_uri(s: str) -> str {
+    let n = s.len()
+    let has_pct = false
+    let k: u64 = 0u64
+    while k < n {
+        if s.byte(k) == 37u8 {
+            has_pct = true
+            break
+        }
+        k = k + 1u64
+    }
+    if !has_pct {
+        return s.clone()
+    }
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 37u8 && i + 2u64 < n {
+            match (hex_digit_u8(s.byte(i + 1u64)), hex_digit_u8(s.byte(i + 2u64))) {
+                (.Some(hi), .Some(lo)) => {
+                    out.push_byte((hi << 4u8) | lo)
+                    i = i + 3u64
+                },
+                _ => {
+                    out.push_byte(b)
+                    i = i + 1u64
+                },
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+pub fn unescape_json_pointer_token(tok: str) -> str {
+    let n = tok.len()
+    let has_tilde = false
+    let k: u64 = 0u64
+    while k < n {
+        if tok.byte(k) == 126u8 {
+            has_tilde = true
+            break
+        }
+        k = k + 1u64
+    }
+    if !has_tilde {
+        return tok.clone()
+    }
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i: u64 = 0u64
+    while i < n {
+        let b = tok.byte(i)
+        if b == 126u8 && i + 1u64 < n {
+            let nxt = tok.byte(i + 1u64)
+            if nxt == 49u8 { // ~1 -> /
+                out.push_byte(47u8)
+                i = i + 2u64
+            } else if nxt == 48u8 { // ~0 -> ~
+                out.push_byte(126u8)
+                i = i + 2u64
+            } else {
+                out.push_byte(b)
+                i = i + 1u64
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => tok.clone(),
+    }
+}
+
+pub fn escape_ptr_token(s: str) -> str {
+    let n = s.len()
+    let needs_esc = false
+    let i: u64 = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b == 126u8 || b == 47u8 {
+            needs_esc = true
+            break
+        }
+        i = i + 1u64
+    }
+    if !needs_esc {
+        return s.clone()
+    }
+    let out = std.bytes.Bytes.with_capacity(n + 4u64)
+    let j: u64 = 0u64
+    while j < n {
+        let b = s.byte(j)
+        if b == 126u8 {
+            out.push_str("~0")
+        } else if b == 47u8 {
+            out.push_str("~1")
+        } else {
+            out.push_byte(b)
+        }
+        j = j + 1u64
+    }
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => s.clone(),
+    }
+}
+
+pub fn normalize_pointer_fragment(frag: str) -> str fails { MeterError } {
+    // Input: fragment WITHOUT leading '#', starting with '/'
+    if frag.is_empty() {
+        return ""
+    }
+    if frag.byte(0u64) != 47u8 {
+        fail .SchemaError { detail: "invalid JSON Pointer fragment '${frag}'" }
+    }
+    let out = std.bytes.Bytes.with_capacity(frag.len() + 2u64)
+    let n = frag.len()
+    let i: u64 = 1u64
+    let start: u64 = 1u64
+    while i <= n {
+        let at_end = i == n
+        if at_end || frag.byte(i) == 47u8 {
+            let raw_tok = str_slice(frag, start, i)
+            let pct_tok = percent_decode_uri(raw_tok)
+            // Validate ~ escapes before unescaping
+            let j: u64 = 0u64
+            let pn = pct_tok.len()
+            while j < pn {
+                if pct_tok.byte(j) == 126u8 {
+                    if j + 1u64 >= pn {
+                        fail .SchemaError { detail: "invalid JSON Pointer escape at end of '${frag}'" }
+                    }
+                    let nxt = pct_tok.byte(j + 1u64)
+                    if nxt != 48u8 && nxt != 49u8 {
+                        fail .SchemaError { detail: "invalid JSON Pointer escape in '${frag}'" }
+                    }
+                    j = j + 2u64
+                } else {
+                    j = j + 1u64
+                }
+            }
+            let decoded = unescape_json_pointer_token(pct_tok)
+            out.push_byte(47u8)
+            out.push_str(escape_ptr_token(decoded))
+            start = i + 1u64
+        }
+        i = i + 1u64
+    }
+    try { out.into_str()? } catch {
+        std.Malformed { .. } => fail .SchemaError { detail: "invalid UTF-8 in JSON Pointer fragment" },
+    }
+}
+
+pub fn is_plain_name_anchor(frag: str) -> bool {
+    let n = frag.len()
+    if n == 0u64 {
+        return false
+    }
+    let b0 = frag.byte(0u64)
+    if !(is_uri_alpha(b0) || b0 == 95u8) { // [A-Za-z_]
+        return false
+    }
+    let i: u64 = 1u64
+    while i < n {
+        let b = frag.byte(i)
+        if !(is_uri_alpha(b) || is_uri_digit(b) || b == 95u8 || b == 45u8 || b == 46u8) {
+            return false
+        }
+        i = i + 1u64
+    }
+    true
+}

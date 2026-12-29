@@ -88,3 +88,11 @@ In repeated tool-schema gating (e.g., energy-dispatch, GPU reservation, and agen
 Re-ran the 3-trial interleaved peer benchmark (`500` nested energy/agent/GPU schemas, median of 3) after migrating to live `blood 0.0.25 (store vintage #e480e909)` and adding the fail-closed `$$schema` metaschema guard:
 - `blood_session_inline`: `16.22 ms` wall, `30,829.9 ops/s`, `p50 0.0220 ms`, `p95 0.0299 ms`, `2,272 KB` RSS.
 - **`blood_session_cached`**: **`8.15 ms` wall**, **`61,315.8 ops/s`**, **`p50 0.0108 ms`**, **`p95 0.0138 ms`**, **`2,224 KB` (`2.17 MB`) RSS** (**1.99×** inline Blood, **1.59× faster / 11.3× less RAM** than `py_jsonschema_compiled` [`38,683.6 ops/s`, `25,120 KB`], **237.0× faster / 53.3× less RAM** than `ajv_fresh` [`258.7 ops/s`, `118,645 KB`]; in-proc V8 JIT `ajv_compiled` [`512,733.2 ops/s`, `30,026 KB`] is **8.4× faster** at **13.5× more RAM**).
+
+---
+
+## Full Draft 2020-12 Core (`v0.4.0` on Live `blood 0.0.25`)
+
+After adding pure-Blood Thompson NFA regex (`core/src/regex_nfa.blood`), RFC 3986 URI resolution (`core/src/uri.blood`), `$id`/`$anchor`/`$dynamicAnchor`/`$dynamicRef`, `$vocabulary`, and inline `external_schemas` (`1,262/1,262` official Draft 2020-12 core PASS, `0` FAIL, `0` UNSUP):
+- `blood_session_inline`: `17.56 ms` wall, `28,466.9 ops/s`, `p50 0.0252 ms`, `p95 0.0316 ms`, `2,320 KB` RSS.
+- **`blood_session_cached`**: **`7.89 ms` wall**, **`63,356.3 ops/s`**, **`p50 0.0106 ms`**, **`p95 0.0142 ms`**, **`2,400 KB` (`2.34 MB`) RSS** (**2.23×** inline Blood, **1.54× faster / 9.7× less RAM** than `py_jsonschema_compiled` [`41,057.1 ops/s`, `23,232 KB`], **233.5× faster / 48.1× less RAM** than `ajv_fresh` [`271.4 ops/s`, `115,557 KB`]; in-proc V8 JIT `ajv_compiled` [`746,454.7 ops/s`, `29,514 KB`] is **11.8× faster** at **12.3× more RAM**).

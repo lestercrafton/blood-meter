@@ -77,6 +77,7 @@ def load_suite_cases(suite_dir: Path) -> list[dict[str, Any]]:
                         "group": tc.get("description", ""),
                         "description": t.get("description", ""),
                         "schema": schema,
+                        "external_schemas": tc.get("externalSchemas") or {},
                         "data": t["data"],
                         "expected": bool(t["valid"]),
                     }
@@ -106,6 +107,8 @@ def run_blood_meter(binary: Path, cases: list[dict[str, Any]]) -> list[dict[str,
             "schema": c["schema"],
             "instance": c["data"],
         }
+        if c.get("external_schemas"):
+            req["external_schemas"] = c["external_schemas"]
         line = json.dumps(req, separators=(",", ":"), ensure_ascii=False)
         if len(line.encode("utf-8")) > 1_000_000:
             results.append(
@@ -158,6 +161,11 @@ for (const line of lines) {
   const c = JSON.parse(line);
   try {
     const ajv = new Ajv2020({ strict: false, validateFormats: false, allErrors: false });
+    if (c.external_schemas && typeof c.external_schemas === "object") {
+      for (const [uri, extSchema] of Object.entries(c.external_schemas)) {
+        ajv.addSchema(extSchema, uri);
+      }
+    }
     const validate = ajv.compile(c.schema);
     const actual = Boolean(validate(c.data));
     out.push({ status: actual === c.expected ? "PASS" : "FAIL", actual, detail: actual === c.expected ? "" : `expected=${c.expected} actual=${actual}` });
@@ -184,6 +192,8 @@ def run_py_jsonschema(py_venv: Path, cases: list[dict[str, Any]]) -> list[dict[s
     driver = r"""
 import json, sys
 from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 out = []
 for line in sys.stdin:
     line = line.strip()
@@ -191,7 +201,13 @@ for line in sys.stdin:
         continue
     c = json.loads(line)
     try:
-        v = Draft202012Validator(c["schema"])
+        ext = c.get("external_schemas") or {}
+        if ext:
+            resources = [(uri, Resource.from_contents(schema, default_specification=DRAFT202012)) for uri, schema in ext.items()]
+            registry = Registry().with_resources(resources)
+            v = Draft202012Validator(c["schema"], registry=registry)
+        else:
+            v = Draft202012Validator(c["schema"])
         actual = bool(v.is_valid(c["data"]))
         out.append({"status": "PASS" if actual == c["expected"] else "FAIL", "actual": actual, "detail": "" if actual == c["expected"] else f"expected={c['expected']} actual={actual}"})
     except Exception as e:

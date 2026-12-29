@@ -1,4 +1,4 @@
-# `blood-meter` Commercial Evaluation & Pilot Guide (`v0.3.0`)
+# `blood-meter` Commercial Evaluation & Pilot Guide (`v0.4.0`)
 
 `blood-meter` is a deterministic, zero-capability (`core/` `caps: []`) agent metering and preflight gate written in Anomaly's [Blood](https://github.com/anomalyco/blood) programming language (`blood 0.0.25`), dual-licensed under **MIT OR Apache-2.0**. Every claim below maps directly to a reproducible offline verifier (`python3 -B -I bench/recount_accepted.py` and `make test`).
 
@@ -19,21 +19,23 @@ Generic HTTP retry middleware retries `POST`/`PUT`/`PATCH`/`DELETE` after broken
   - `naive_always_retry`: **`400` unsafe retries**, **`100` circuit violations**, `0` missed safe retries.
   - `naive_status_only_retry`: **`400` unsafe retries**, **`100` circuit violations**, `0` missed safe retries.
 
-### 3. Deterministic Tool-Schema Gate (`100.00%` Supported Accuracy on Official Draft 2020-12 Suite)
+### 3. Deterministic Tool-Schema Gate (`100.00%` — `1,262/1,262` Official Draft 2020-12 Core)
 Agent tool calls that silently pass broken payloads or regex ReDoS traps create costly downstream failures and unpredictable latency.
-- **Mechanism**: `core/src/schema2020.blood` compiles Draft 2020-12 schemas (including `propertyNames`, `dependentRequired`, `dependentSchemas`, `contains`/`minContains`/`maxContains`, `unevaluatedProperties`, `unevaluatedItems` with `EvalAnn` annotation tracking, exact lexical `DecimalRepr` `multipleOf`, UTF-8 scalar lengths, and non-invertible `$ref` cycle guards) directly over `std.json.Cursor`. Unimplemented keywords and custom remote metaschemas (`pattern`, `patternProperties`, remote `$ref`, `$dynamicRef`, non-Draft-2020-12 `$schema`) **fail closed** with `SchemaError` (exit `2`) rather than silently validating.
-- **Measured Evidence (`bench/recount_accepted.py`, `JSON-Schema-Test-Suite` SHA `5010d028b8ad`, `1,262` core Draft 2020-12 cases)**:
-  - `blood_meter_v030` (`blood 0.0.25`): **`1,015/1,262` PASS (`80.43%`)**, **`0` FAIL** (`-100%` vs `v0.1.0`'s `163` fails), `247` fail-closed unsupported, **`100.00%` supported accuracy** (ahead of `python_jsonschema_2020`'s `99.67%` [`1,206/1,262`, `4` fail] and `ajv_2020`'s `96.70%` [`1,142/1,262`, `39` fail] on supported semantics; `ajv_2020` and `python_jsonschema_2020` cover more optional/regex/remote-ref cases overall).
+- **Mechanism**: `core/src/schema2020.blood` + `core/src/regex_nfa.blood` (linear-time ReDoS-proof Thompson NFA) + `core/src/uri.blood` (RFC 3986 URI & pointer resolver) implement full Draft 2020-12 core including `pattern`, `patternProperties`, `propertyNames`, `dependentRequired`, `dependentSchemas`, `contains`/`minContains`/`maxContains`, `unevaluatedProperties`, `unevaluatedItems`, embedded `$id`/`$anchor`/`$dynamicAnchor`/`$dynamicRef`, `$vocabulary`, and inline `external_schemas` (zero network access). Unregistered remote `$ref`, unregistered custom `$schema`, and invalid regex syntax still fail closed with `SchemaError` (exit `2`).
+- **Measured Evidence (`bench/recount_accepted.py`, `JSON-Schema-Test-Suite` SHA `5010d028b8ad`, `1,262` core Draft 2020-12 cases, `externalSchemas` enabled apples-to-apples)**:
+  - `blood_meter_v040` (`blood 0.0.25`): **`1,262/1,262` PASS (`100.00%`)**, **`0` FAIL**, **`0` UNSUP**.
+  - `python_jsonschema_2020` (`4.26.0`): `1,252/1,262` (`99.21%`), `4` FAIL, `6` UNSUP (`99.68%` supported accuracy).
+  - `ajv_2020` (`8.21.0`): `1,188/1,262` (`94.14%`), `44` FAIL, `30` UNSUP (`96.43%` supported accuracy).
 
-### 4. High-Density Sidecar / Edge Economics (`2.17 MB` RSS & `61,315.8 ops/s` Cached)
+### 4. High-Density Sidecar / Edge Economics (`2.34 MB` RSS & `63,356.3 ops/s` Cached)
 Running per-agent Python or Node.js validation sidecars multiplies memory footprint and cold-start latency across multi-tenant agent fleets.
 - **Mechanism**: Persistent `--session` mode with bounded `SchemaCache` (`register-schema`, `MAX_CACHED_SCHEMAS = 64`) compiles nested schemas once and reuses them by `schema_id`.
 - **Measured Evidence (`bench/recount_accepted.py`, 3 interleaved trials × 500 nested energy/agent/GPU schemas, median of 3, live `blood 0.0.25`)**:
-  - `blood_session_cached`: **`8.15 ms` wall**, **`61,315.8 ops/s`**, **`0.0108 ms` p50**, **`0.0138 ms` p95**, **`2,224 KB` (`2.17 MB`) RSS**.
-  - **`1.99×` faster** than `blood_session_inline` (`30,829.9 ops/s`, `p50 0.0220 ms`).
-  - **`1.59×` faster** and **`11.3×` less RAM** than `py_jsonschema_compiled` (`38,683.6 ops/s`, `25,120 KB` RSS).
-  - **`237.0×` faster** and **`53.3×` less RAM** than `ajv_fresh` (`258.7 ops/s`, `118,645 KB` RSS).
-  - *Honest trade-off*: in-process V8 JIT-compiled `ajv_compiled` (`512,733.2 ops/s`, `0.0007 ms` p50, `30,026 KB` RSS) is **`8.4×` faster** than `blood_session_cached` over subprocess IPC while using **`13.5×` more RAM**.
+  - `blood_session_cached`: **`7.89 ms` wall**, **`63,356.3 ops/s`**, **`0.0106 ms` p50**, **`0.0142 ms` p95**, **`2,400 KB` (`2.34 MB`) RSS**.
+  - **`2.23×` faster** than `blood_session_inline` (`28,466.9 ops/s`, `p50 0.0252 ms`).
+  - **`1.54×` faster** and **`9.7×` less RAM** than `py_jsonschema_compiled` (`41,057.1 ops/s`, `23,232 KB` RSS).
+  - **`233.5×` faster** and **`48.1×` less RAM** than `ajv_fresh` (`271.4 ops/s`, `115,557 KB` RSS).
+  - *Honest trade-off*: in-process V8 JIT-compiled `ajv_compiled` (`746,454.7 ops/s`, `0.0007 ms` p50, `29,514 KB` RSS) is **`11.8×` faster** than `blood_session_cached` over subprocess IPC while using **`12.3×` more RAM** and failing `44` official Draft 2020-12 cases (`0` fails in `blood-meter`).
 
 ### 5. Auditable Compliance & Independent Replication
 Regulated buyers need deterministic receipts, minimal blast radius, and reproducible verification without trusting a vendor SaaS endpoint.

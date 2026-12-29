@@ -1,0 +1,1202 @@
+{
+  "suite_sha": "5010d028b8ad1ae1cce4ee85e495730cd38f374a",
+  "core_total": 1262,
+  "format_total": 955,
+  "summaries": [
+    {
+      "runner": "blood_meter_v040",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 1262,
+      "fail": 0,
+      "unsupported_fail_closed": 0,
+      "crash": 0,
+      "overall_pass_pct": 100.0,
+      "supported_accuracy_pct": 100.0,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 24,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 76,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 48,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 59,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 66,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 29,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 23,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 52,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 20,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 134,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        }
+      },
+      "sample_fails": [],
+      "sample_unsupported": []
+    },
+    {
+      "runner": "ajv_2020",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 1188,
+      "fail": 44,
+      "unsupported_fail_closed": 30,
+      "crash": 0,
+      "overall_pass_pct": 94.14,
+      "supported_accuracy_pct": 96.43,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 24,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 73,
+          "fail": 3,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 29,
+          "fail": 1,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 21,
+          "fail": 15,
+          "unsupported": 12,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 53,
+          "fail": 0,
+          "unsupported": 6,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 58,
+          "fail": 0,
+          "unsupported": 8,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 12,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 29,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 29,
+          "fail": 1,
+          "unsupported": 0,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 23,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 52,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 15,
+          "fail": 5,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 65,
+          "fail": 13,
+          "unsupported": 2,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 128,
+          "fail": 4,
+          "unsupported": 2,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 5,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 7
+        }
+      },
+      "sample_fails": [
+        {
+          "id": "contains.json#5.0",
+          "group": "prefixItems + contains",
+          "desc": "empty array",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "contains.json#5.1",
+          "group": "prefixItems + contains",
+          "desc": "shorter than the tuple, no matching item",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "contains.json#7.0",
+          "group": "contains evaluates nested arrays independently",
+          "desc": "matching array followed by an empty array",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dependentRequired.json#12.3",
+          "group": "dependencies with an empty string property name",
+          "desc": "empty name dependent missing",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dynamicRef.json#1.0",
+          "group": "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#3.0",
+          "group": "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#5.0",
+          "group": "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#7.0",
+          "group": "An $anchor with the same name as a $dynamicAnchor is not used for dynamic scope resolution (2020)",
+          "desc": "Any array is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#13.2",
+          "group": "tests for implementation dynamic anchor and reference link (2020)",
+          "desc": "correct extended schema",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#15.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $defs first (2020)",
+          "desc": "correct extended schema",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#17.2",
+          "group": "$ref and $dynamicAnchor are independent of order - $ref first (2020)",
+          "desc": "correct extended schema",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#21.0",
+          "group": "$dynamicRef skips over intermediate resources - direct reference (2020)",
+          "desc": "integer property passes",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#24.0",
+          "group": "A $dynamicRef to an $anchor in the same schema resource behaves like a normal $ref to an $anchor",
+          "desc": "An array of strings is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#27.1",
+          "group": "A $dynamicRef without anchor in fragment behaves identical to $ref",
+          "desc": "An array of numbers is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#28.0",
+          "group": "A $dynamicRef without a matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor",
+          "desc": "Any array is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#29.0",
+          "group": "A $dynamicRef with a non-matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor",
+          "desc": "Any array is valid",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "dynamicRef.json#32.1",
+          "group": "multiple dynamic paths to the $dynamicRef keyword (2020)",
+          "desc": "number list with string values",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dynamicRef.json#32.2",
+          "group": "multiple dynamic paths to the $dynamicRef keyword (2020)",
+          "desc": "string list with number values",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "dynamicRef.json#33.1",
+          "group": "$dynamicRef points to a boolean schema",
+          "desc": "follow $dynamicRef to a false schema",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "properties.json#5.2",
+          "group": "properties whose names are Javascript object property names",
+          "desc": "none of the properties mentioned",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "required.json#6.2",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "none of the properties mentioned",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#6.3",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "__proto__ present",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#6.4",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "toString present",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#6.5",
+          "group": "required properties whose names are Javascript object property names",
+          "desc": "constructor present",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "required.json#7.1",
+          "group": "required with an empty string property name",
+          "desc": "property absent",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#14.1",
+          "group": "unevaluatedItems with nested items",
+          "desc": "with no additional items",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedItems.json#14.2",
+          "group": "unevaluatedItems with nested items",
+          "desc": "with invalid additional item",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#27.0",
+          "group": "unevaluatedItems with nested unevaluatedItems in then",
+          "desc": "when if matches, then evaluates every item",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedItems.json#27.1",
+          "group": "unevaluatedItems with nested unevaluatedItems in then",
+          "desc": "when if doesn't match, the items are unevaluated",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#28.1",
+          "group": "unevaluatedItems with nested unevaluatedItems in else",
+          "desc": "when if matches, the items are unevaluated",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#41.2",
+          "group": "unevaluatedItems depends on adjacent contains",
+          "desc": "contains passes, second item is not evaluated",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#42.1",
+          "group": "unevaluatedItems depends on multiple nested contains",
+          "desc": "7 not evaluated, fails unevaluatedItems",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.4",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only b's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.5",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only c's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.6",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only b's and c's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#43.7",
+          "group": "unevaluatedItems and contains interact to control item dependency relationship",
+          "desc": "only a's and c's are invalid",
+          "detail": "expected=false actual=true"
+        },
+        {
+          "id": "unevaluatedItems.json#44.3",
+          "group": "unevaluatedItems with minContains = 0",
+          "desc": "all items evaluated by contains",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedItems.json#47.0",
+          "group": "unevaluatedItems can see annotations from if without then and else (prefixItems)",
+          "desc": "valid in case if is evaluated",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedProperties.json#15.0",
+          "group": "unevaluatedProperties with if/then/else, then not defined",
+          "desc": "when if is true and has no unevaluated properties",
+          "detail": "expected=true actual=false"
+        },
+        {
+          "id": "unevaluatedProperties.json#15.3",
+          "group": "unevaluatedProperties with if/then/else, then not defined",
+          "desc": "when if is false and has unevaluated properties",
+          "detail": "expected=false actual=true"
+        }
+      ],
+      "sample_unsupported": [
+        {
+          "id": "dynamicRef.json#9.0",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#9.1",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#9.2",
+          "group": "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#19.0",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#19.1",
+          "group": "$ref to $dynamicRef finds detached $dynamicAnchor (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#23.0",
+          "group": "$dynamicRef avoids the root of each schema, but scopes are still registered (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#23.1",
+          "group": "$dynamicRef avoids the root of each schema, but scopes are still registered (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#30.0",
+          "group": "A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#30.1",
+          "group": "A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#31.0",
+          "group": "A $dynamicRef that initially resolves to a schema without a matching $dynamicAnchor behaves like a normal $ref to $anchor",
+          "detail": "\"$dynamicRef\" only supports hash fragment reference"
+        },
+        {
+          "id": "dynamicRef.json#35.0",
+          "group": "$dynamicRef alongside $ref (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "dynamicRef.json#35.1",
+          "group": "$dynamicRef alongside $ref (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "enum.json#15.0",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.1",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.2",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.3",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.4",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "enum.json#15.5",
+          "group": "empty enum",
+          "detail": "enum must have non-empty array"
+        },
+        {
+          "id": "id.json#3.0",
+          "group": "refs with relative uris and defs",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#3.1",
+          "group": "refs with relative uris and defs",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#3.2",
+          "group": "refs with relative uris and defs",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#4.0",
+          "group": "relative refs with absolute uris and defs",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#4.1",
+          "group": "relative refs with absolute uris and defs",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#4.2",
+          "group": "relative refs with absolute uris and defs",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#20.0",
+          "group": "URN ref with nested pointer ref",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "id.json#20.1",
+          "group": "URN ref with nested pointer ref",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "unevaluatedItems.json#35.0",
+          "group": "unevaluatedItems with $dynamicRef (2020-12)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "unevaluatedItems.json#35.1",
+          "group": "unevaluatedItems with $dynamicRef (2020-12)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "unevaluatedProperties.json#23.0",
+          "group": "unevaluatedProperties with $dynamicRef (2020)",
+          "detail": "Maximum call stack size exceeded"
+        },
+        {
+          "id": "unevaluatedProperties.json#23.1",
+          "group": "unevaluatedProperties with $dynamicRef (2020)",
+          "detail": "Maximum call stack size exceeded"
+        }
+      ]
+    },
+    {
+      "runner": "python_jsonschema_2020",
+      "bucket": "core",
+      "total": 1262,
+      "pass": 1252,
+      "fail": 4,
+      "unsupported_fail_closed": 6,
+      "crash": 0,
+      "overall_pass_pct": 99.21,
+      "supported_accuracy_pct": 99.68,
+      "by_file": {
+        "additionalProperties.json": {
+          "pass": 24,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 24
+        },
+        "allOf.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "anchor.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "anyOf.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "boolean_schema.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "const.json": {
+          "pass": 56,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 56
+        },
+        "contains.json": {
+          "pass": 76,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 76
+        },
+        "content.json": {
+          "pass": 18,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 18
+        },
+        "default.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "dependentRequired.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "dependentSchemas.json": {
+          "pass": 22,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 22
+        },
+        "dynamicRef.json": {
+          "pass": 46,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 48
+        },
+        "enum.json": {
+          "pass": 59,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 59
+        },
+        "id.json": {
+          "pass": 66,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 66
+        },
+        "if-then-else.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "infinite-loop-detection.json": {
+          "pass": 2,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 2
+        },
+        "items.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "maxItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "maxLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "maxProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "maximum.json": {
+          "pass": 14,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 14
+        },
+        "minItems.json": {
+          "pass": 6,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 6
+        },
+        "minLength.json": {
+          "pass": 7,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 7
+        },
+        "minProperties.json": {
+          "pass": 10,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 10
+        },
+        "minimum.json": {
+          "pass": 15,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 15
+        },
+        "multipleOf.json": {
+          "pass": 16,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 16
+        },
+        "not.json": {
+          "pass": 40,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 40
+        },
+        "oneOf.json": {
+          "pass": 27,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 27
+        },
+        "pattern.json": {
+          "pass": 9,
+          "fail": 0,
+          "unsupported": 3,
+          "total": 12
+        },
+        "patternProperties.json": {
+          "pass": 26,
+          "fail": 0,
+          "unsupported": 3,
+          "total": 29
+        },
+        "properties.json": {
+          "pass": 30,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 30
+        },
+        "propertyNames.json": {
+          "pass": 23,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 23
+        },
+        "ref.json": {
+          "pass": 52,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 52
+        },
+        "required.json": {
+          "pass": 20,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 20
+        },
+        "type.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedItems.json": {
+          "pass": 80,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 80
+        },
+        "unevaluatedProperties.json": {
+          "pass": 134,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 134
+        },
+        "uniqueItems.json": {
+          "pass": 75,
+          "fail": 0,
+          "unsupported": 0,
+          "total": 75
+        },
+        "vocabulary.json": {
+          "pass": 5,
+          "fail": 2,
+          "unsupported": 0,
+          "total": 7
+        }
+      },
+      "sample_fails": [
+        {
+          "id": "dynamicRef.json#26.0",
+          "group": "A $ref to a $dynamicAnchor ignores a $dynamicAnchor of the same name in the dynamic scope",
+          "desc": "A string is valid",
+          "detail": "expected=True actual=False"
+        },
+        {
+          "id": "dynamicRef.json#26.1",
+          "group": "A $ref to a $dynamicAnchor ignores a $dynamicAnchor of the same name in the dynamic scope",
+          "desc": "Null is invalid",
+          "detail": "expected=False actual=True"
+        },
+        {
+          "id": "vocabulary.json#3.2",
+          "group": "schema that uses custom metaschema with no validation vocabulary",
+          "desc": "no validation: invalid number, but it still validates",
+          "detail": "expected=True actual=False"
+        },
+        {
+          "id": "vocabulary.json#5.1",
+          "group": "$schema after $defs still applies to $defs",
+          "desc": "no validation: invalid number, but it still validates",
+          "detail": "expected=True actual=False"
+        }
+      ],
+      "sample_unsupported": [
+        {
+          "id": "pattern.json#2.0",
+          "group": "pattern with Unicode property escape requires unicode mode",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "pattern.json#2.1",
+          "group": "pattern with Unicode property escape requires unicode mode",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "pattern.json#2.2",
+          "group": "pattern with Unicode property escape requires unicode mode",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "patternProperties.json#5.0",
+          "group": "patternProperties with Unicode property escape",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "patternProperties.json#5.1",
+          "group": "patternProperties with Unicode property escape",
+          "detail": "bad escape \\p at position 1"
+        },
+        {
+          "id": "patternProperties.json#5.2",
+          "group": "patternProperties with Unicode property escape",
+          "detail": "bad escape \\p at position 1"
+        }
+      ]
+    }
+  ]
+}
