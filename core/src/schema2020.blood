@@ -458,6 +458,18 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     let rs = try { f.value.as_str()? } catch {
                         std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$ref string at ${schema_path}" },
                     }
+                    // RFC 6901 §6. Only a literal '#' introduces a local reference.
+                    // Decode once, before checking '/' separators and '~' escapes.
+                    if !rs.starts_with("#") {
+                        fail .SchemaError { detail: "only local $$ref fragments are supported at ${schema_path}" }
+                    }
+                    if rs.contains("%") {
+                        let decoded = ""
+                        try { std.enc.push_percent_decode(mut decoded, rs)? } catch {
+                            std.Malformed { .. } => fail .SchemaError { detail: "invalid percent escape or UTF-8 in $$ref at ${schema_path}" },
+                        }
+                        rs = decoded
+                    }
                     validate_json_pointer_fragment(rs)?
                     doc.pending_refs.push(PendingRef { node_id, ref_str: rs })
                 } else if f.key_eq("$$defs") {
@@ -552,9 +564,7 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                             .Some(ee) => canons.push(canonicalize_cursor(ee)?),
                         }
                     }
-                    if canons.is_empty() {
-                        fail .SchemaError { detail: "enum array must be non-empty at ${schema_path}" }
-                    }
+                    // Draft 2020-12 §6.1.2 permits an empty array. No instance can match it.
                     doc.nodes[node_id].has_enum = true
                     doc.nodes[node_id].enum_canons = canons
                 } else if f.key_eq("required") {

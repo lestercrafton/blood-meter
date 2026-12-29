@@ -519,6 +519,29 @@ test "prop_schema2020_decimal_and_canonical_invariants" (seed: u64) {
     assert !r_uniq.valid
 }
 
+test "empty enum rejects every instance and composes with not" {
+    let empty = validate_schema_bytes("{\"enum\":[]}", "null")?
+    assert !empty.valid
+    assert empty.errors.len() == 1u64
+    assert empty.errors[0].keyword == "enum"
+    let inverse = validate_schema_bytes("{\"not\":{\"enum\":[]}}", "[]")?
+    assert inverse.valid
+}
+
+test "percent decoded local pointer preserves literal plus, UTF-8, and escaped slash" {
+    let schema = "{\"$$defs\":{\"café+a/b\":{\"type\":\"integer\"}},\"$$ref\":\"#/$$defs/caf%C3%a9+a%7E1b\"}"
+    let good = validate_schema_bytes(schema, "3")?
+    let bad = validate_schema_bytes(schema, "false")?
+    assert good.valid
+    assert !bad.valid
+}
+
+test "percent escapes in local references decode exactly once" {
+    let schema = "{\"$$defs\":{\"%41\":true,\"A\":false},\"$$ref\":\"#/$$defs/%2541\"}"
+    let result = validate_schema_bytes(schema, "null")?
+    assert result.valid
+}
+
 test "v020 draft2020 keywords contains propertyNames dependents unevaluated" {
     let r_contains_ok = validate_schema_bytes(
         std.bytes.of_str("{\"contains\":{\"type\":\"integer\"},\"minContains\":2,\"maxContains\":3}").view_of(),

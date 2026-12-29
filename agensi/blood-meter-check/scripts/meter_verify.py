@@ -8,8 +8,10 @@ import sys
 sys.dont_write_bytecode = True
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import unquote
 
 VERSION = "0.3.0"
 SCHEMA_VERSION = "blood-meter/v1"
@@ -856,6 +858,15 @@ class CompiledSchema:
             r = raw["$ref"]
             if type(r) is not str:
                 raise InputError("$ref must be a string")
+            if not r.startswith("#"):
+                raise InputError("Only local $ref fragments are supported")
+            if "%" in r:
+                if re.search(r"%(?![0-9a-fA-F]{2})", r):
+                    raise InputError("Invalid percent escape in $ref")
+                try:
+                    r = unquote(r, errors="strict")
+                except UnicodeDecodeError as exc:
+                    raise InputError("Invalid UTF-8 in $ref") from exc
             if r != "#" and not r.startswith("#/"):
                 raise InputError(f"Unsupported non-local $ref rejected fail-closed: {r}")
             node.ref_str = r
@@ -879,8 +890,8 @@ class CompiledSchema:
                 raise InputError("type must be a string or array of strings")
 
         if "enum" in raw:
-            if type(raw["enum"]) is not list or not raw["enum"]:
-                raise InputError("enum must be a non-empty array")
+            if type(raw["enum"]) is not list:
+                raise InputError("enum must be an array")
             node.enum_vals = raw["enum"]
 
         if "const" in raw:

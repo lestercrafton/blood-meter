@@ -2,6 +2,13 @@
 
 All notable changes to `blood-meter` are documented here. Format follows Keep a Changelog; versioning follows SemVer (pre-alpha `0.x`).
 
+## [Unreleased]
+
+### Fixed
+- Empty `enum` arrays now reject every instance and work under `not`. A non-array value still causes a schema error.
+- Local `$ref` pointers decode percent-encoded UTF-8 once, preserving literal plus signs. Malformed escapes and nonlocal references fail closed.
+- The current source passes 1,029 of 1,262 Draft 2020-12 core tests, up from 1,015. The remaining 233 return unsupported schema errors. No cases returned an incorrect decision or crashed.
+
 ## [0.3.0] — 2026-12-28
 
 ### Changed

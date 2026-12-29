@@ -14,9 +14,9 @@ Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetT
 
 1. **Runaway Agent Spend FinOps Cap** — exact `u64` `micro_usd` (`\$1 = 1_000_000`) + compile-time linear `BudgetTicket` conservation (`0` drift across `10,000` fractional charges vs IEEE-754 `f64` drift `+7.079e-13` USD that falsely rejects a strict `\$3.6664` cap).
 2. **Zero Double-Charge / Duplicate-Side-Effect Retries (`#1535`)** — **`0` unsafe retries** and **`0` circuit violations** across `1,000` faulted calls (`500` unsafe, `500` safe), vs **`400` unsafe retries** and **`100` circuit violations** for both naive always-retry and status-only retry middleware.
-3. **Deterministic Tool-Schema Gate** — **`1,015/1,262` PASS (`80.43%`)**, **`0` FAIL** (`-100%` from `v0.1.0`), `247` fail-closed unsupported (including custom remote `$schema` metaschemas), **`100.00%` supported accuracy** on official Draft 2020-12 `JSON-Schema-Test-Suite` (`5010d028b8ad`).
+3. **Tool schema validation** — The current source passes **1,029 of 1,262** Draft 2020-12 core tests (81.54%). The other 233 return an unsupported schema error. The v0.3.0 release passed 1,015 cases.
 4. **High-Density Sidecar / Edge Economics** — persistent `--session` compiled-schema cache (`register-schema`, `MAX_CACHED_SCHEMAS = 64`) on live `blood 0.0.25` reaches **`61,315.8 ops/s`** (`0.0108 ms` p50, **`2,224 KB` RSS**): **`1.99×`** inline Blood, **`1.59×` faster / `11.3×` less RAM** than `py_jsonschema_compiled`, and **`237.0×` faster / `53.3×` less RAM** than `ajv_fresh`.
-5. **Auditable Compliance & Independent Replication** — zero-capability `core/` (`caps: []`, zero `unsafe`), minimal `cli/` (`caps: [.Stdio, .Env]`), `20/20` unit/CLI tests, `256`-seed VM & release property tests, `6/6` negative compiler proofs, and offline `recount_accepted.py` verification.
+5. **Auditable Compliance & Independent Replication** — zero-capability `core/` (`caps: []`, zero `unsafe`), minimal `cli/` (`caps: [.Stdio, .Env]`), `23/23` unit/CLI tests, `256`-seed VM & release property tests, `6/6` negative compiler proofs, and offline `recount_accepted.py` verification.
 
 ---
 
@@ -60,12 +60,12 @@ export BLOOD_TOOLCHAIN_AUTO=0 BLOOD_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
 
 make check         # blood --json check (0 errors)
 make lint          # blood lint (0 findings)
-make test          # 20 unit & CLI capability tests (20/20 pass)
+make test          # 23 unit & CLI capability tests
 make test-vm       # 256-seed property tests on --engine vm (3 x 256 pass)
 make test-release  # 256-seed property tests on --release (3 x 256 pass)
 make build         # Release binary at cli/blood-meter (--opt 3)
 make negative      # 6/6 negative compiler fixtures
-make conformance   # 81/81 Draft 2020-12 canonical conformance (Blood/Python/Node)
+make conformance   # 97 Draft 2020-12 conformance cases (Blood/Python/Node)
 make mcp-test      # 11/11 black-box stdio MCP acceptance suites
 make agensi        # 12/12 offline Agensi skill verifier checks
 make recount       # Recompute v0.1.0 mixed-corpus 3-trial summary
@@ -104,13 +104,24 @@ Suite SHA `5010d028b8ad1ae1cce4ee85e495730cd38f374a` (`1,262` core cases; `955` 
 |---|---:|---:|---:|---:|---:|---:|
 | `blood_meter_v010` | 948/1,262 | 163 | 151 | 0 | 75.12% | 85.33% |
 | `blood_meter_v020` | 1,020/1,262 | 2 | 240 | 0 | 80.82% | 99.80% |
-| **`blood_meter_v030` (`blood 0.0.25`)** | **1,015/1,262** | **0** | **247** | **0** | **80.43%** | **100.00%** |
+| `blood_meter_v030` | 1,015/1,262 | 0 | 247 | 0 | 80.43% | 100.00% |
+| [Current source (unreleased)](bench/results/official_suite_unreleased.csv) | **1,029/1,262** | **0** | **233** | **0** | **81.54%** | **100.00%** |
 | `ajv_2020` (`8.21.0`) | 1,142/1,262 | 39 | 81 | 0 | 90.49% | 96.70% |
 | `python_jsonschema_2020` (`4.26.0`) | 1,206/1,262 | 4 | 52 | 0 | 95.56% | 99.67% |
 
 - **`v0.1.0 -> v0.3.0` delta**: **+67 PASS** (+5.31 pp), **-163 FAIL (-100.0%)**, +96 fail-closed unsupported, **+14.67 pp supported accuracy**.
 - **`v0.2.0 -> v0.3.0` delta**: `vocabulary.json` (`pass=5, fail=2, unsup=0` → `pass=0, fail=0, unsup=7`); non-Draft-2020-12 `$schema` metaschemas now fail closed (`SchemaError`, exit `2`) instead of silently validating with disabled vocabularies.
 - **Notable file jumps (`v0.1.0 → v0.3.0`)**: `contains.json` `42/76 -> 76/76`, `dependentRequired.json` `19/30 -> 30/30`, `dependentSchemas.json` `11/22 -> 22/22`, `not.json` `39/40 -> 40/40`, `propertyNames.json` `17/23 -> 20/23` (`0` fail), `unevaluatedItems.json` `47/80 -> 78/80` (`0` fail), `unevaluatedProperties.json` `85/134 -> 103/134` (`0` fail), `ref.json` `30/52 -> 31/52` (`0` fail).
+
+The 14 additional passing cases cover empty enumerations and percent-encoded local references. An empty [`enum`](https://json-schema.org/draft/2020-12/json-schema-validation#section-6.1.2) rejects every instance. The validator decodes [JSON Pointer URI fragments](https://www.rfc-editor.org/rfc/rfc6901#section-6) once, before interpreting pointer escapes. Malformed encodings and nonlocal references still return schema errors. The v0.3.0 ZIP remains unchanged.
+
+To rerun the current source with a local checkout of the [pinned suite](https://github.com/json-schema-org/JSON-Schema-Test-Suite/tree/5010d028b8ad1ae1cce4ee85e495730cd38f374a), set `SUITE` to its root directory and run the following commands. The offline recount script above reads historical release results.
+
+```sh
+make build
+python3 -IB bench/run_official_suite.py --suite-dir "$SUITE" \
+    --label blood_meter_unreleased --out-json .blood/schema.json --out-csv .blood/schema.csv
+```
 
 ### 2. 3-Trial Interleaved Peer Benchmark (`500` Nested Energy/Agent/GPU Schemas, Median of 3)
 

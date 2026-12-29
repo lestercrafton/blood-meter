@@ -1091,8 +1091,14 @@ class CompiledSchema {
     }
 
     if (has("$ref")) {
-      const r = raw.$ref;
+      let r = raw.$ref;
       if (typeof r !== "string") throw new InputError("$ref must be a string");
+      if (!r.startsWith("#")) throw new InputError("Only local $ref fragments are supported");
+      try {
+        r = decodeURIComponent(r);
+      } catch {
+        throw new InputError("Invalid percent escape or UTF-8 in $ref");
+      }
       if (r !== "#" && !r.startsWith("#/")) {
         throw new InputError(`Unsupported non-local $ref rejected fail-closed: ${r}`);
       }
@@ -1122,7 +1128,7 @@ class CompiledSchema {
 
     if (has("enum")) {
       const ev = raw.enum;
-      if (!Array.isArray(ev) || ev.length === 0) throw new InputError("enum must be a non-empty array");
+      if (!Array.isArray(ev)) throw new InputError("enum must be an array");
       node.enumVals = ev;
     }
 
