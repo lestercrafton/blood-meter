@@ -148,3 +148,18 @@ Suite SHA `5010d028b8ad1ae1cce4ee85e495730cd38f374a` (`1,262` core cases; `955` 
 - **Offline `external_schemas` & Regex Scope**: All `1,262/1,262` core cases run completely offline (`caps: []`, zero HTTP) using inline `external_schemas` when a test defines `externalSchemas`; unregistered remote `$ref` / custom `$schema` still fail closed. The pure-Blood Thompson NFA (`core/src/regex_nfa.blood`) is ReDoS-proof (`MAX_NFA_STATES = 4096`) and supports ECMA-262 literals, `.`, `^`/`$`, `[...]`, `(...)`, `(?:...)`, `|`, `*`/`+`/`?`/`{m,n}`, `\d`/`\w`/`\s`, `\xHH`/`\uHHHH`/`\u{...}`, and `\p{Letter}`/`\p{L}` (unsupported `\p{...}` categories or backreferences fail closed with `SchemaError`). Optional `format-*` assertions (`955` tests) and `contentEncoding`/`contentMediaType` are excluded/unasserted.
 - **Stateless & Bounded Scope**: Inputs and `--session` lines are bounded at `1 MiB` (`1,048,576` bytes); `SchemaCache` holds at most `64` schemas per session; the retry engine is pure/stateless (no wall-clock jitter or cross-process circuit persistence).
 - **ROI Disclaimer**: Any cost illustrations in [PILOT.md](PILOT.md) are *"Assumptions for discussion only — neither a quote nor measured savings."*
+
+## Part of the Blood Agent Guardrail Suite
+
+Use this repository standalone, or run all 8 engines together through **[`blood-gateway`](https://github.com/lestercrafton/blood-gateway)** — a single zero-dependency stdio & Streamable HTTP MCP proxy, CLI, and MCP server (`brew tap lestercrafton/tap && brew install blood-gateway`):
+
+| Stage | Repository | Role |
+|---|---|---|
+| Unified Gateway | [`blood-gateway`](https://github.com/lestercrafton/blood-gateway) | Drop-in MCP proxy, RBAC/SSRF/path gate, SQL/shell guard & FIPS 180-4 ledger |
+| 0. Pre-deploy | [`blood-preflight`](https://github.com/lestercrafton/blood-preflight) | Static traps, capability audit, SARIF & diagnostic compression |
+| 1. Ingress | [`blood-mcp-http`](https://github.com/lestercrafton/blood-mcp-http) | Streamable HTTP MCP transport & strict JSON-RPC validation |
+| 2. Triage | [`blood-route`](https://github.com/lestercrafton/blood-route) | Offline deterministic intent routing (zero model calls) |
+| 3. Payload Guard | [`blood-scrub`](https://github.com/lestercrafton/blood-scrub) | Secrets/PII redaction, Trojan-Source Unicode & OWASP LLM01 firewall |
+| 4. Budget & Loops | [`blood-meter`](https://github.com/lestercrafton/blood-meter) | Micro-USD/token budget ledger & step-cap enforcement |
+| 5. Action & HITL | [`latchscribe`](https://github.com/lestercrafton/latchscribe) | Draft-only staging, human approvals & durable retry/conflict policy |
+| 6. Eval & Replay | [`blood-cassette`](https://github.com/lestercrafton/blood-cassette) | Deterministic cassette replay & 5-class fault injection |
