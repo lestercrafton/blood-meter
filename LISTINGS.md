@@ -1,4 +1,4 @@
-# Ecosystem Listings & Community Submission Kit (`blood-meter v0.2.0`)
+# Ecosystem Listings & Community Submission Kit (`blood-meter v0.3.0`)
 
 > **Local-only staging kit**: No external GitHub PRs, issues, or community posts have been published. All benchmark, conformance, and verification numbers below are synced with `python3 -I bench/recount.py`, `bench/optimization_notes.md`, and `bench/schema_conformance.py` on `blood 0.0.21 (#6a1e4800, store vintage #84dcf744)` (Apple M3 Max, `macOS 15.8.2`).
 
@@ -7,7 +7,7 @@
 ## 1. `hashgraph-online/awesome-blood`
 
 ```markdown
-- [blood-meter](https://github.com/lestercrafton/blood-meter) - Overflow-safe token & micro-USD budget ledger (linear `BudgetTicket`), `#1535` idempotency-safe retry & circuit-breaker engine, and strict Draft 2020-12 JSON Schema validator (`99.80%` supported accuracy on official test suite, `56,576.8 ops/s` cached) in Blood (`v0.2.0`, pre-alpha, tested on Blood `0.0.21`).
+- [blood-meter](https://github.com/lestercrafton/blood-meter) - Overflow-safe token & micro-USD budget ledger (linear `BudgetTicket`), `#1535` idempotency-safe retry & circuit-breaker engine, and strict Draft 2020-12 JSON Schema validator (`0` fails / `100.00%` supported accuracy on official test suite, `61,315.8 ops/s` cached, `2.22 MB` RSS) in Blood (`v0.3.0`, pre-alpha, verified live on Blood `0.0.25`).
 ```
 
 ---
@@ -58,7 +58,7 @@
 - **Name**: `io.github.lestercrafton/blood-meter`
 - **Title**: `Blood Meter`
 - **Description (89 chars, `< 100` char limit)**: `Linear-typed micro-USD budget ledger, #1535 retry guard & Draft 2020-12 JSON Schema gate.`
-- **Version**: `0.2.0`
+- **Version**: `0.3.0`
 - **Repository**: `https://github.com/lestercrafton/blood-meter` (`source: "github"`)
 
 ```sh
@@ -69,10 +69,10 @@ mcp-publisher publish
 
 ---
 
-## 7. Agensi Upload (`agensi/blood-meter-skill-v0.2.0.zip` — Manual Upload)
+## 7. Agensi Upload (`agensi/blood-meter-skill-v0.3.0.zip` — Manual Upload)
 
-- **Title**: `blood-meter-check` (`v0.2.0`)
-- **Archive**: `agensi/blood-meter-skill-v0.2.0.zip`
+- **Title**: `blood-meter-check` (`v0.3.0`)
+- **Archive**: `agensi/blood-meter-skill-v0.3.0.zip`
 - **Short Description**:
   Offline `python3 -I` verifier for overflow-safe micro-USD/token budget ledgers, `#1535` idempotency-safe HTTP retry & circuit-breaker gates, and strict JSON Schema Draft 2020-12 validation (`12/12` demo checks, `81/81` Draft 2020-12 conformance parity).
 - **Verification**:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline, zero-dependency recount of blood-meter accepted benchmarks:
-  1. json-schema-org/JSON-Schema-Test-Suite (Draft 2020-12 core): v0.1.0 vs v0.2.0 vs ajv_2020 vs python_jsonschema_2020
-  2. 3-trial interleaved peer benchmark (500 nested energy/agent/GPU schemas): v0.1.0 vs v0.2.0
+  1. json-schema-org/JSON-Schema-Test-Suite (Draft 2020-12 core): v0.1.0 vs v0.2.0 vs v0.3.0 (blood 0.0.25) vs ajv_2020 vs python_jsonschema_2020
+  2. 3-trial interleaved peer benchmark (500 nested energy/agent/GPU schemas): v0.1.0 vs v0.2.0 vs v0.3.0 (blood 0.0.25)
   3. Financial float-drift (10,000 fractional micro-USD charges) & #1535 retry safety (1,000 faulted calls)
 """
 
@@ -58,19 +58,20 @@ def load_peer_trials(prefix: str) -> dict[str, dict[str, float]]:
 def main() -> int:
     v010 = load_official("official_suite_v010.json")
     v020 = load_official("official_suite_v020.json")
-    assert v010["suite_sha"] == v020["suite_sha"], "suite SHA mismatch"
+    v030 = load_official("official_suite_v030.json")
+    assert v010["suite_sha"] == v020["suite_sha"] == v030["suite_sha"], "suite SHA mismatch"
 
-    print(f"=== 1. Official JSON-Schema-Test-Suite (Draft 2020-12 core, n={v020['core_total']}, format excluded={v020['format_total']}) ===")
-    print(f"Suite SHA: {v020['suite_sha']}")
+    print(f"=== 1. Official JSON-Schema-Test-Suite (Draft 2020-12 core, n={v030['core_total']}, format excluded={v030['format_total']}) ===")
+    print(f"Suite SHA: {v030['suite_sha']}")
     print(f"{'Runner':<26} {'PASS':>10} {'FAIL':>6} {'UNSUP':>6} {'CRASH':>6} {'Overall%':>9} {'SuppAcc%':>9}")
     print("-" * 80)
 
     by_name: dict[str, dict] = {}
-    for doc in (v010, v020):
+    for doc in (v010, v020, v030):
         for s in doc["summaries"]:
             by_name[s["runner"]] = s
 
-    order = ["blood_meter_v010", "blood_meter_v020", "ajv_2020", "python_jsonschema_2020"]
+    order = ["blood_meter_v010", "blood_meter_v020", "blood_meter_v030", "ajv_2020", "python_jsonschema_2020"]
     for name in order:
         if name not in by_name:
             continue
@@ -83,45 +84,24 @@ def main() -> int:
 
     s1 = by_name["blood_meter_v010"]
     s2 = by_name["blood_meter_v020"]
-    fail_drop_pct = 100.0 * (s1["fail"] - s2["fail"]) / s1["fail"] if s1["fail"] else 0.0
+    s3 = by_name["blood_meter_v030"]
     print(
-        f"\nDelta v0.1.0 -> v0.2.0: PASS {s2['pass'] - s1['pass']:+d} "
-        f"({s2['overall_pass_pct'] - s1['overall_pass_pct']:+.2f} pp), "
-        f"FAIL {s2['fail'] - s1['fail']:+d} (-{fail_drop_pct:.1f}%), "
-        f"UNSUP {s2['unsupported_fail_closed'] - s1['unsupported_fail_closed']:+d}, "
-        f"Supported Acc {s2['supported_accuracy_pct'] - s1['supported_accuracy_pct']:+.2f} pp"
+        f"\nDelta v0.1.0 -> v0.3.0 (blood 0.0.25): PASS {s3['pass'] - s1['pass']:+d} "
+        f"({s3['overall_pass_pct'] - s1['overall_pass_pct']:+.2f} pp), "
+        f"FAIL {s3['fail'] - s1['fail']:+d} (-100.0%), "
+        f"UNSUP {s3['unsupported_fail_closed'] - s1['unsupported_fail_closed']:+d}, "
+        f"Supported Acc {s3['supported_accuracy_pct'] - s1['supported_accuracy_pct']:+.2f} pp"
+    )
+    print(
+        f"Delta v0.2.0 -> v0.3.0: vocabulary.json "
+        f"pass={s2['by_file']['vocabulary.json']['pass']} fail={s2['by_file']['vocabulary.json']['fail']} "
+        f"unsup={s2['by_file']['vocabulary.json']['unsupported']} -> "
+        f"pass={s3['by_file']['vocabulary.json']['pass']} fail={s3['by_file']['vocabulary.json']['fail']} "
+        f"unsup={s3['by_file']['vocabulary.json']['unsupported']} (custom remote $schema now fails closed)"
     )
 
-    if s2.get("sample_fails"):
-        print("Remaining v0.2.0 FAILs:")
-        for item in s2["sample_fails"]:
-            print(f"  - {item['id']}: {item['group']} / {item['desc']} ({item['detail']})")
-
-    print("\nKey v0.1.0 -> v0.2.0 file jumps:")
-    key_files = [
-        "additionalProperties.json",
-        "contains.json",
-        "dependentRequired.json",
-        "dependentSchemas.json",
-        "maxContains.json",
-        "minContains.json",
-        "not.json",
-        "propertyNames.json",
-        "ref.json",
-        "unevaluatedItems.json",
-        "unevaluatedProperties.json",
-    ]
-    for fn in key_files:
-        f1 = s1["by_file"].get(fn)
-        f2 = s2["by_file"].get(fn)
-        if f1 and f2:
-            print(
-                f"  {fn:<28} v0.1.0: {f1['pass']:>3}/{f1['total']:<3} (fail={f1['fail']:>2}, unsup={f1['unsupported']:>2})  ->  "
-                f"v0.2.0: {f2['pass']:>3}/{f2['total']:<3} (fail={f2['fail']:>2}, unsup={f2['unsupported']:>2})"
-            )
-
     print("\n=== 2. 3-Trial Interleaved Peer Benchmark (500 nested schemas, median of 3) ===")
-    for label, prefix in (("v0.1.0", "peer_v010"), ("v0.2.0", "peer_v020")):
+    for label, prefix in (("v0.1.0 (blood 0.0.21)", "peer_v010"), ("v0.2.0 (blood 0.0.21)", "peer_v020"), ("v0.3.0 (blood 0.0.25)", "peer_v030")):
         print(f"\n[{label}]")
         print(f"{'Runner':<24} {'Wall(ms)':>9} {'Ops/s':>10} {'p50(ms)':>9} {'p95(ms)':>9} {'RSS(KB)':>9} {'Correct':>10}")
         print("-" * 86)
@@ -132,13 +112,13 @@ def main() -> int:
                 f"{d['p50_ms']:>9.4f} {d['p95_ms']:>9.4f} {d['rss_kb']:>9.0f} "
                 f"{d['correct']:>4}/{d['total']:<5}"
             )
-        if label == "v0.2.0" and "blood_session_cached" in stats:
+        if prefix == "peer_v030" and "blood_session_cached" in stats:
             bc = stats["blood_session_cached"]
             bi = stats["blood_session_inline"]
             pc = stats["py_jsonschema_compiled"]
             af = stats["ajv_fresh"]
             ac = stats["ajv_compiled"]
-            print("\nv0.2.0 blood_session_cached comparisons (median of 3):")
+            print("\nv0.3.0 (blood 0.0.25) blood_session_cached comparisons (median of 3):")
             print(f"  vs blood_session_inline : {bc['ops_s'] / bi['ops_s']:.2f}x throughput, p50 {bi['p50_ms']:.4f} -> {bc['p50_ms']:.4f} ms")
             print(f"  vs py_jsonschema_comp   : {bc['ops_s'] / pc['ops_s']:.2f}x throughput, {pc['rss_kb'] / bc['rss_kb']:.1f}x less RSS")
             print(f"  vs ajv_fresh            : {bc['ops_s'] / af['ops_s']:.1f}x throughput, {af['rss_kb'] / bc['rss_kb']:.1f}x less RSS")

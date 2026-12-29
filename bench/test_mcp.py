@@ -513,7 +513,7 @@ def test_schema_violations_and_errors(client: McpClient) -> None:
                 "arguments": {
                     "schema": True,
                     "instance": 1,
-                    "path": "/Users/lestercrafton/.ssh/id_rsa",
+                    "path": "/nonexistent/test/.ssh/id_rsa",
                 },
             },
         ),
@@ -580,7 +580,7 @@ def test_schema_violations_and_errors(client: McpClient) -> None:
 
 
 def test_backend_unavailable_no_path_leak() -> None:
-    client = McpClient(extra_env={"BLOOD_METER_BIN": "/Users/lestercrafton/missing/blood-meter"})
+    client = McpClient(extra_env={"BLOOD_METER_BIN": "/nonexistent/missing/blood-meter"})
     try:
         resp = client.request(
             {

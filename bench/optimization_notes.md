@@ -80,3 +80,11 @@ In repeated tool-schema gating (e.g., energy-dispatch, GPU reservation, and agen
 - **`blood_session_cached`**: **`8.84 ms` wall**, **`56,576.8 ops/s`**, **`p50 0.0120 ms`**, **`p95 0.0171 ms`**, **`2,432 KB` RSS**.
 - **Net gain**: **2.00× throughput** (`p50 0.0237 -> 0.0120 ms`, `p95 0.0330 -> 0.0171 ms`) for **`+16 KB` RSS**.
 - Beats `py_jsonschema_compiled` (`38,391.5 ops/s`, `25,024 KB` RSS) by **1.47×** with **10.3× less RAM**, and `ajv_fresh` (`238.8 ops/s`, `124,853 KB` RSS) by **236.9×** with **51.3× less RAM**. In-process V8 JIT `ajv_compiled` (`550,029.6 ops/s`, `30,810 KB` RSS) remains **9.7× faster** than subprocess IPC at **12.7× more RAM**.
+
+---
+
+## Live `blood 0.0.25` Verification (`v0.3.0`)
+
+Re-ran the 3-trial interleaved peer benchmark (`500` nested energy/agent/GPU schemas, median of 3) after migrating to live `blood 0.0.25 (store vintage #e480e909)` and adding the fail-closed `$$schema` metaschema guard:
+- `blood_session_inline`: `16.22 ms` wall, `30,829.9 ops/s`, `p50 0.0220 ms`, `p95 0.0299 ms`, `2,272 KB` RSS.
+- **`blood_session_cached`**: **`8.15 ms` wall**, **`61,315.8 ops/s`**, **`p50 0.0108 ms`**, **`p95 0.0138 ms`**, **`2,224 KB` (`2.17 MB`) RSS** (**1.99×** inline Blood, **1.59× faster / 11.3× less RAM** than `py_jsonschema_compiled` [`38,683.6 ops/s`, `25,120 KB`], **237.0× faster / 53.3× less RAM** than `ajv_fresh` [`258.7 ops/s`, `118,645 KB`]; in-proc V8 JIT `ajv_compiled` [`512,733.2 ops/s`, `30,026 KB`] is **8.4× faster** at **13.5× more RAM**).

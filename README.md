@@ -1,12 +1,12 @@
-# `blood-meter` (`v0.2.0`)
+# `blood-meter` (`v0.3.0`)
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
-[![Version: v0.2.0](https://img.shields.io/badge/version-v0.2.0-informational.svg)](CHANGELOG.md)
-[![Blood Toolchain: 0.0.21](https://img.shields.io/badge/blood-0.0.21%20tested%20%7C%200.0.25%20idioms-orange.svg)](workspace.blood)
+[![Version: v0.3.0](https://img.shields.io/badge/version-v0.3.0-informational.svg)](CHANGELOG.md)
+[![Blood Toolchain: 0.0.25](https://img.shields.io/badge/blood-0.0.25%20verified-orange.svg)](workspace.blood)
 
-Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetTicket` reserve/settle/release), `#1535` idempotency-safe retry & circuit-breaker engine, and strict JSON Schema Draft 2020-12 conformance validator (with compiled-schema cache and `99.80%` supported accuracy on the official test suite) written in Anomaly's [Blood](https://github.com/anomalyco/blood) programming language, dual-licensed under **MIT OR Apache-2.0**.
+Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetTicket` reserve/settle/release), `#1535` idempotency-safe retry & circuit-breaker engine, and strict JSON Schema Draft 2020-12 conformance validator (with compiled-schema cache, **`0` fails / `100.00%` supported accuracy** on the official test suite) written in Anomaly's [Blood](https://github.com/anomalyco/blood) programming language, dual-licensed under **MIT OR Apache-2.0**.
 
-> **Status**: Pre-alpha (`v0.2.0`). Tested on `blood 0.0.21 (#6a1e4800, store vintage #84dcf744)` on `macOS 15.8.2 (24H232)` (`arm64`, Apple M3 Max) using `0.0.25`-compatible idioms. All accepted benchmarks (`json-schema-org/JSON-Schema-Test-Suite`, Node `ajv 8.21.0`, Python `jsonschema 4.26.0`, float-drift & `#1535` retry safety) reproduce offline via `python3 -B -I bench/recount_accepted.py`.
+> **Status**: Pre-alpha (`v0.3.0`). Compiled and verified on live `blood 0.0.25 (store vintage #e480e909)` on `macOS 15.8.2 (24H232)` (`arm64`, Apple M3 Max). All accepted benchmarks (`json-schema-org/JSON-Schema-Test-Suite`, Node `ajv 8.21.0`, Python `jsonschema 4.26.0`, float-drift & `#1535` retry safety) reproduce offline via `python3 -B -I bench/recount_accepted.py`.
 
 ---
 
@@ -14,8 +14,8 @@ Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetT
 
 1. **Runaway Agent Spend FinOps Cap** — exact `u64` `micro_usd` (`\$1 = 1_000_000`) + compile-time linear `BudgetTicket` conservation (`0` drift across `10,000` fractional charges vs IEEE-754 `f64` drift `+7.079e-13` USD that falsely rejects a strict `\$3.6664` cap).
 2. **Zero Double-Charge / Duplicate-Side-Effect Retries (`#1535`)** — **`0` unsafe retries** and **`0` circuit violations** across `1,000` faulted calls (`500` unsafe, `500` safe), vs **`400` unsafe retries** and **`100` circuit violations** for both naive always-retry and status-only retry middleware.
-3. **Deterministic Tool-Schema Gate** — **`1,020/1,262` PASS (`80.82%`)**, **`2` FAIL** (`-98.8%` from `v0.1.0`), `240` fail-closed unsupported, **`99.80%` supported accuracy** on official Draft 2020-12 `JSON-Schema-Test-Suite` (`5010d028b8ad`).
-4. **High-Density Sidecar / Edge Economics** — persistent `--session` compiled-schema cache (`register-schema`, `MAX_CACHED_SCHEMAS = 64`) reaches **`56,576.8 ops/s`** (`0.0120 ms` p50, **`2,432 KB` RSS**): **`2.00×`** inline Blood, **`1.47×` faster / `10.3×` less RAM** than `py_jsonschema_compiled`, and **`236.9×` faster / `51.3×` less RAM** than `ajv_fresh`.
+3. **Deterministic Tool-Schema Gate** — **`1,015/1,262` PASS (`80.43%`)**, **`0` FAIL** (`-100%` from `v0.1.0`), `247` fail-closed unsupported (including custom remote `$schema` metaschemas), **`100.00%` supported accuracy** on official Draft 2020-12 `JSON-Schema-Test-Suite` (`5010d028b8ad`).
+4. **High-Density Sidecar / Edge Economics** — persistent `--session` compiled-schema cache (`register-schema`, `MAX_CACHED_SCHEMAS = 64`) on live `blood 0.0.25` reaches **`61,315.8 ops/s`** (`0.0108 ms` p50, **`2,224 KB` RSS**): **`1.99×`** inline Blood, **`1.59×` faster / `11.3×` less RAM** than `py_jsonschema_compiled`, and **`237.0×` faster / `53.3×` less RAM** than `ajv_fresh`.
 5. **Auditable Compliance & Independent Replication** — zero-capability `core/` (`caps: []`, zero `unsafe`), minimal `cli/` (`caps: [.Stdio, .Env]`), `20/20` unit/CLI tests, `256`-seed VM & release property tests, `6/6` negative compiler proofs, and offline `recount_accepted.py` verification.
 
 ---
@@ -43,7 +43,7 @@ Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetT
 
 ## Compiler & Runtime Compatibility
 
-- **Verified Blood toolchain**: `blood 0.0.21 (#6a1e4800, store vintage #84dcf744)`
+- **Verified Blood toolchain**: `blood 0.0.25 (store vintage #e480e909)`
 - **Host runtimes**: `macOS 15.8.2 (24H232)` (`arm64`, Apple M3 Max, 16 CPUs, 48.0 GiB RAM), `Python 3.13.1` (`python3 -I`), `Node.js v25.4.0`
 - **External benchmark peers (installed outside repo, never committed)**: `json-schema-org/JSON-Schema-Test-Suite` (`5010d028b8ad1ae1cce4ee85e495730cd38f374a`), Node `ajv 8.21.0`, Python `jsonschema 4.26.0`.
 - **`0.0.25`-compatible idioms enforced across `core/` and `cli/`**:
@@ -103,29 +103,30 @@ Suite SHA `5010d028b8ad1ae1cce4ee85e495730cd38f374a` (`1,262` core cases; `955` 
 | Runner | PASS | FAIL | UNSUP (Fail-Closed) | Crash | Overall % | Supported Acc % |
 |---|---:|---:|---:|---:|---:|---:|
 | `blood_meter_v010` | 948/1,262 | 163 | 151 | 0 | 75.12% | 85.33% |
-| **`blood_meter_v020`** | **1,020/1,262** | **2** | **240** | **0** | **80.82%** | **99.80%** |
+| `blood_meter_v020` | 1,020/1,262 | 2 | 240 | 0 | 80.82% | 99.80% |
+| **`blood_meter_v030` (`blood 0.0.25`)** | **1,015/1,262** | **0** | **247** | **0** | **80.43%** | **100.00%** |
 | `ajv_2020` (`8.21.0`) | 1,142/1,262 | 39 | 81 | 0 | 90.49% | 96.70% |
 | `python_jsonschema_2020` (`4.26.0`) | 1,206/1,262 | 4 | 52 | 0 | 95.56% | 99.67% |
 
-- **`v0.1.0 -> v0.2.0` delta**: **+72 PASS** (+5.70 pp), **-161 FAIL (-98.8%)**, +89 fail-closed unsupported, **+14.47 pp supported accuracy**.
-- **Notable file jumps**: `contains.json` `42/76 -> 76/76`, `dependentRequired.json` `19/30 -> 30/30`, `dependentSchemas.json` `11/22 -> 22/22`, `not.json` `39/40 -> 40/40`, `propertyNames.json` `17/23 -> 20/23` (`0` fail), `unevaluatedItems.json` `47/80 -> 78/80` (`0` fail), `unevaluatedProperties.json` `85/134 -> 103/134` (`0` fail), `ref.json` `30/52 -> 31/52` (`0` fail).
-- **Only 2 remaining FAILs**: `vocabulary.json#3.2` and `vocabulary.json#5.1` (custom remote metaschema disabling the validation vocabulary).
+- **`v0.1.0 -> v0.3.0` delta**: **+67 PASS** (+5.31 pp), **-163 FAIL (-100.0%)**, +96 fail-closed unsupported, **+14.67 pp supported accuracy**.
+- **`v0.2.0 -> v0.3.0` delta**: `vocabulary.json` (`pass=5, fail=2, unsup=0` → `pass=0, fail=0, unsup=7`); non-Draft-2020-12 `$schema` metaschemas now fail closed (`SchemaError`, exit `2`) instead of silently validating with disabled vocabularies.
+- **Notable file jumps (`v0.1.0 → v0.3.0`)**: `contains.json` `42/76 -> 76/76`, `dependentRequired.json` `19/30 -> 30/30`, `dependentSchemas.json` `11/22 -> 22/22`, `not.json` `39/40 -> 40/40`, `propertyNames.json` `17/23 -> 20/23` (`0` fail), `unevaluatedItems.json` `47/80 -> 78/80` (`0` fail), `unevaluatedProperties.json` `85/134 -> 103/134` (`0` fail), `ref.json` `30/52 -> 31/52` (`0` fail).
 
 ### 2. 3-Trial Interleaved Peer Benchmark (`500` Nested Energy/Agent/GPU Schemas, Median of 3)
 
-| Runner (`v0.2.0` run) | Wall (ms) | Ops/s | p50 (ms) | p95 (ms) | RSS (KB) | Correct |
+| Runner (`v0.3.0` on live `blood 0.0.25`) | Wall (ms) | Ops/s | p50 (ms) | p95 (ms) | RSS (KB) | Correct |
 |---|---:|---:|---:|---:|---:|---:|
-| **`blood_session_cached`** | **8.84** | **56,576.8** | **0.0120** | **0.0171** | **2,432** | **1,500/1,500** |
-| `blood_session_inline` | 17.71 | 28,238.4 | 0.0237 | 0.0330 | 2,416 | 1,500/1,500 |
-| `py_jsonschema_compiled` (`4.26.0`) | 13.02 | 38,391.5 | 0.0261 | 0.0340 | 25,024 | 1,500/1,500 |
-| `py_jsonschema_fresh` (`4.26.0`) | 14.19 | 35,246.2 | 0.0286 | 0.0350 | 24,960 | 1,500/1,500 |
-| `ajv_fresh` (`8.21.0`) | 2,093.75 | 238.8 | 4.0738 | 5.2968 | 124,853 | 1,500/1,500 |
-| `ajv_compiled` (`8.21.0`, in-proc V8 JIT) | 0.91 | 550,029.6 | 0.0007 | 0.0035 | 30,810 | 1,500/1,500 |
+| **`blood_session_cached`** | **8.15** | **61,315.8** | **0.0108** | **0.0138** | **2,224** | **1,500/1,500** |
+| `blood_session_inline` | 16.22 | 30,829.9 | 0.0220 | 0.0299 | 2,272 | 1,500/1,500 |
+| `py_jsonschema_compiled` (`4.26.0`) | 12.93 | 38,683.6 | 0.0268 | 0.0345 | 25,120 | 1,500/1,500 |
+| `py_jsonschema_fresh` (`4.26.0`) | 14.63 | 34,167.0 | 0.0298 | 0.0377 | 25,312 | 1,500/1,500 |
+| `ajv_fresh` (`8.21.0`) | 1,932.41 | 258.7 | 3.7524 | 4.6420 | 118,645 | 1,500/1,500 |
+| `ajv_compiled` (`8.21.0`, in-proc V8 JIT) | 0.98 | 512,733.2 | 0.0007 | 0.0037 | 30,026 | 1,500/1,500 |
 
-- **`blood_session_cached` vs `blood_session_inline`**: **2.00×** throughput (`p50 0.0237 -> 0.0120 ms`).
-- **`blood_session_cached` vs `py_jsonschema_compiled`**: **1.47×** throughput, **10.3×** less RSS.
-- **`blood_session_cached` vs `ajv_fresh`**: **236.9×** throughput, **51.3×** less RSS.
-- **Disclosed trade-off**: In-process V8 JIT `ajv_compiled` is **9.7× faster** than Blood over subprocess pipe IPC while consuming **12.7× more RAM** (`30,810 KB` vs `2,432 KB`).
+- **`blood_session_cached` vs `blood_session_inline`**: **1.99×** throughput (`p50 0.0220 -> 0.0108 ms`).
+- **`blood_session_cached` vs `py_jsonschema_compiled`**: **1.59×** throughput, **11.3×** less RSS.
+- **`blood_session_cached` vs `ajv_fresh`**: **237.0×** throughput, **53.3×** less RSS.
+- **Disclosed trade-off**: In-process V8 JIT `ajv_compiled` is **8.4× faster** than Blood over subprocess pipe IPC while consuming **13.5× more RAM** (`30,026 KB` vs `2,224 KB`).
 
 ### 3. Financial Float-Drift & `#1535` Retry-Safety Benchmarks
 
@@ -141,8 +142,8 @@ Suite SHA `5010d028b8ad1ae1cce4ee85e495730cd38f374a` (`1,262` core cases; `955` 
 
 ## What This Does Not Prove (Honest Limitations)
 
-- **Pre-alpha Blood `0.0.21`**: Built and verified exclusively against `blood 0.0.21 (#6a1e4800)`. Although `0.0.25`-compatible idioms are used throughout, compilation on a live `0.0.25` toolchain was not executed in this offline environment.
-- **In-Process V8 JIT Advantage**: `ajv_compiled` (running inside V8 with JIT codegen) beats `blood_session_cached` (running across subprocess stdin/stdout pipes) by **9.7×** on raw throughput (`550,029.6` vs `56,576.8 ops/s`), at the cost of **12.7×** higher RSS (`30,810` vs `2,432 KB`) and lower supported accuracy (`96.70%` vs `99.80%` on the official core suite).
-- **Fail-Closed Draft 2020-12 Scope**: `pattern`, `patternProperties`, `$dynamicRef`/`$dynamicAnchor`, and remote/URI `$ref` **fail closed** with `MeterError.SchemaError` (exit `2`) — contributing to the `240` `UNSUPPORTED_FAIL_CLOSED` cases on the official suite. `vocabulary.json#3.2` and `#5.1` (custom remote metaschema disabling validation vocabulary) remain the `2` failing cases. `format` assertions (`955` optional tests) and `contentEncoding`/`contentMediaType` are excluded/unasserted.
+- **Pre-alpha Blood `0.0.25`**: Compiled and verified live on `blood 0.0.25 (store vintage #e480e909)`. (Upstream `v0.0.26` is newer and not yet adopted.)
+- **In-Process V8 JIT Advantage**: `ajv_compiled` (running inside V8 with JIT codegen) beats `blood_session_cached` (running across subprocess stdin/stdout pipes) by **8.4×** on raw throughput (`512,733.2` vs `61,315.8 ops/s`), at the cost of **13.5×** higher RSS (`30,026` vs `2,224 KB`) and lower supported accuracy (`96.70%` vs `100.00%` on the official core suite).
+- **Fail-Closed Draft 2020-12 Scope**: `pattern`, `patternProperties`, `$dynamicRef`/`$dynamicAnchor`, remote/URI `$ref`, and custom non-Draft-2020-12 `$schema` metaschemas **fail closed** with `MeterError.SchemaError` (exit `2`) — accounting for the `247` `UNSUPPORTED_FAIL_CLOSED` cases (`0` silent misvalidations / `0` fails on the official core suite). `format` assertions (`955` optional tests) and `contentEncoding`/`contentMediaType` are excluded/unasserted.
 - **Stateless & Bounded Scope**: Inputs and `--session` lines are bounded at `1 MiB` (`1,048,576` bytes); `SchemaCache` holds at most `64` schemas per session; the retry engine is pure/stateless (no wall-clock jitter or cross-process circuit persistence).
 - **ROI Disclaimer**: Any cost illustrations in [PILOT.md](PILOT.md) are *"Assumptions for discussion only — neither a quote nor measured savings."*

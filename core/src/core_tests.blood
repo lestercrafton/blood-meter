@@ -591,4 +591,34 @@ test "v020 draft2020 keywords contains propertyNames dependents unevaluated" {
         | MeterError.InvalidTicket { .. } => false,
     }
     assert pat_failed
+
+    let r_schema_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"integer\"}").view_of(),
+        std.bytes.of_str("42").view_of(),
+    )?
+    assert r_schema_ok.valid
+
+    let r_schema_http_ok = validate_schema_bytes(
+        std.bytes.of_str("{\"$$schema\":\"http://json-schema.org/draft/2020-12/schema\",\"type\":\"integer\"}").view_of(),
+        std.bytes.of_str("42").view_of(),
+    )?
+    assert r_schema_http_ok.valid
+
+    let custom_schema_failed = try {
+        let _ = validate_schema_bytes(
+            std.bytes.of_str("{\"$$schema\":\"https://example.com/custom-no-validation-meta\",\"minimum\":5}").view_of(),
+            std.bytes.of_str("1").view_of(),
+        )?
+        false
+    } catch {
+        MeterError.SchemaError { .. } => true,
+        MeterError.InvalidJson { .. }
+        | MeterError.ValidationFailed { .. }
+        | MeterError.Overflow { .. }
+        | MeterError.BudgetExceeded { .. }
+        | MeterError.StepCapExceeded { .. }
+        | MeterError.UnknownModel { .. }
+        | MeterError.InvalidTicket { .. } => false,
+    }
+    assert custom_schema_failed
 }

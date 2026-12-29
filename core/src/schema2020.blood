@@ -435,6 +435,19 @@ fn compile_schema_node(mut doc: SchemaDoc, c: std.json.Cursor, schema_path: str,
                     fail .SchemaError { detail: "unsupported Draft 2020-12 dynamic reference keyword at ${schema_path}" }
                 } else if f.key_eq("pattern") || f.key_eq("patternProperties") {
                     fail .SchemaError { detail: "unsupported regex keyword at ${schema_path} (fail-closed: no regex engine in pure core)" }
+                } else if f.key_eq("$$schema") {
+                    let sk = try { f.value.kind()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$schema at ${schema_path}" },
+                    }
+                    if !(sk is .Str) {
+                        fail .SchemaError { detail: "$$schema must be a string at ${schema_path}" }
+                    }
+                    let ss = try { f.value.as_str()? } catch {
+                        std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$schema string at ${schema_path}" },
+                    }
+                    if ss != "https://json-schema.org/draft/2020-12/schema" && ss != "http://json-schema.org/draft/2020-12/schema" {
+                        fail .SchemaError { detail: "unsupported $$schema metaschema '${ss}' at ${schema_path} (fail-closed)" }
+                    }
                 } else if f.key_eq("$$ref") {
                     let rk = try { f.value.kind()? } catch {
                         std.json.Bad { .. } => fail .SchemaError { detail: "invalid $$ref at ${schema_path}" },

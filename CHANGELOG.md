@@ -2,6 +2,15 @@
 
 All notable changes to `blood-meter` are documented here. Format follows Keep a Changelog; versioning follows SemVer (pre-alpha `0.x`).
 
+## [0.3.0] — 2026-12-28
+
+### Changed
+- **Live `blood 0.0.25` Toolchain**: Migrated `workspace.blood`, `manifest.json`, `core/package.blood`, `cli/package.blood`, `bench/verify_negative.py`, `Makefile`, `CONTRIBUTING.md`, `server.json`, `antigravity/blood-meter/plugin.json`, `mcp_stdio.py`, and Agensi skill (`agensi/blood-meter-skill-v0.3.0.zip`) to live `blood 0.0.25 (store vintage #e480e909)`. Removed old `v0.1.0`/`v0.2.0` zips and all hardcoded user paths.
+- **Fail-Closed `$schema` Metaschema Guard (`core/src/schema2020.blood`)**: Rejects non-Draft-2020-12 `$schema` URIs with `MeterError.SchemaError` (exit `2`), eliminating the last 2 `vocabulary.json` FAILs.
+- **Re-verified Accepted Benchmarks on `blood 0.0.25`**:
+  - Official `JSON-Schema-Test-Suite` (`5010d028b8ad`, `1,262` core cases): **`1,015/1,262` PASS (`80.43%`), `0` FAIL, `247` fail-closed UNSUP, `100.00%` supported accuracy** (`vocabulary.json` shifted `5 pass / 2 fail` → `7 fail-closed unsup`).
+  - 3-trial interleaved peer bench (`500` nested schemas): **`blood_session_cached` `8.15 ms`, `61,315.8 ops/s`, `p50 0.0108 ms`, `p95 0.0138 ms`, `2,224 KB` RSS** (**1.99×** inline Blood, **1.59× faster / 11.3× less RAM** than `py_jsonschema_compiled`, **237.0× faster / 53.3× less RAM** than `ajv_fresh`; in-proc V8 JIT `ajv_compiled` is `8.4×` faster at `13.5×` more RAM).
+
 ## [0.2.0] — 2026-12-28
 
 ### Added

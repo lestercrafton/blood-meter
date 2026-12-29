@@ -332,7 +332,7 @@ def check_optional_packages(env: dict[str, str]) -> dict[str, str]:
 
 def collect_environment() -> dict[str, Any]:
     env = clean_env()
-    blood_bin = os.environ.get("BLOOD_BIN", "/Users/lestercrafton/.blood/bin/blood")
+    blood_bin = os.environ.get("BLOOD_BIN", os.path.expanduser("~/.blood/bin/blood"))
 
     def cmd_out(args: list[str]) -> str:
         try:
