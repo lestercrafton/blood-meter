@@ -3,6 +3,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![Version: v0.4.0](https://img.shields.io/badge/version-v0.4.0-informational.svg)](CHANGELOG.md)
 [![Blood Toolchain: 0.0.25](https://img.shields.io/badge/blood-0.0.25%20verified-orange.svg)](workspace.blood)
+[![BloodPkg](https://bloodpkg.org/badge/lestercrafton/blood-meter.svg)](https://bloodpkg.org/pkg/lestercrafton/blood-meter/)
 
 Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetTicket` reserve/settle/release), `#1535` idempotency-safe retry & circuit-breaker engine, and **100.00% Draft 2020-12 core-compliant** JSON Schema validator (`1,262/1,262` PASS, `0` FAIL, `0` UNSUP; linear-time ReDoS-proof NFA regex, full `$id`/`$anchor`/`$dynamicRef`/`$vocabulary`/`external_schemas`, compiled-schema cache) written in Anomaly's [Blood](https://github.com/anomalyco/blood) programming language, dual-licensed under **MIT OR Apache-2.0**.
 
