@@ -690,3 +690,133 @@ test "v020 draft2020 keywords contains propertyNames dependents unevaluated" {
     }
     assert custom_schema_failed
 }
+
+test "v050 regex lookahead assertions and fail-closed diagnostics" {
+    // Issue #2: positive lookahead
+    let s_pos = std.bytes.of_str("{\"type\":\"string\",\"pattern\":\"^(?=ab)ab$$\"}").view_of()
+    assert (validate_schema_bytes(s_pos, std.bytes.of_str("\"ab\"").view_of())?).valid
+    assert !(validate_schema_bytes(s_pos, std.bytes.of_str("\"ac\"").view_of())?).valid
+    assert !(validate_schema_bytes(s_pos, std.bytes.of_str("\"aab\"").view_of())?).valid
+
+    // Negative lookahead
+    let s_neg = std.bytes.of_str("{\"type\":\"string\",\"pattern\":\"^(?!foo)[a-z]+$$\"}").view_of()
+    assert (validate_schema_bytes(s_neg, std.bytes.of_str("\"bar\"").view_of())?).valid
+    assert !(validate_schema_bytes(s_neg, std.bytes.of_str("\"foobar\"").view_of())?).valid
+
+    // Multiple lookaheads (password policy)
+    let s_pw = std.bytes.of_str("{\"type\":\"string\",\"pattern\":\"^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,}$$\"}").view_of()
+    assert (validate_schema_bytes(s_pw, std.bytes.of_str("\"Abcdef12\"").view_of())?).valid
+    assert !(validate_schema_bytes(s_pw, std.bytes.of_str("\"abcdef12\"").view_of())?).valid
+    assert !(validate_schema_bytes(s_pw, std.bytes.of_str("\"Ab1\"").view_of())?).valid
+
+    // Nested lookahead & empty lookaheads & quantified lookahead
+    let s_nest = std.bytes.of_str("{\"type\":\"string\",\"pattern\":\"^(?=(?!a)b)b$$\"}").view_of()
+    assert (validate_schema_bytes(s_nest, std.bytes.of_str("\"b\"").view_of())?).valid
+    assert !(validate_schema_bytes(s_nest, std.bytes.of_str("\"a\"").view_of())?).valid
+
+    let p_empty_pos = compile_regex("(?=)")?
+    assert regex_is_match(p_empty_pos, "xyz")
+    let p_empty_neg = compile_regex("(?!)")?
+    assert !regex_is_match(p_empty_neg, "xyz")
+    let p_quant = compile_regex("^(?=a)?ab$$")?
+    assert regex_is_match(p_quant, "ab")
+
+    // Mid-string lookahead
+    let p_mid = compile_regex("a(?=b)")?
+    assert regex_is_match(p_mid, "xaby")
+    assert !regex_is_match(p_mid, "xacy")
+    let p_mid_neg = compile_regex("a(?!b)")?
+    assert regex_is_match(p_mid_neg, "xacy")
+    assert !regex_is_match(p_mid_neg, "ab")
+
+    // Accurate fail-closed diagnostics for unsupported (?...) constructs
+    let err_lb_pos = try { let _ = compile_regex("(?<=a)b")?; "" } catch {
+        MeterError.SchemaError { detail } => detail,
+        _ => "",
+    }
+    assert err_lb_pos.contains("lookbehind")
+
+    let err_lb_neg = try { let _ = compile_regex("(?<!a)b")?; "" } catch {
+        MeterError.SchemaError { detail } => detail,
+        _ => "",
+    }
+    assert err_lb_neg.contains("lookbehind")
+
+    let err_named = try { let _ = compile_regex("(?<name>a)")?; "" } catch {
+        MeterError.SchemaError { detail } => detail,
+        _ => "",
+    }
+    assert err_named.contains("named capture")
+
+    let err_unknown = try { let _ = compile_regex("(?i)a")?; "" } catch {
+        MeterError.SchemaError { detail } => detail,
+        _ => "",
+    }
+    assert err_unknown.contains("unsupported group construct")
+}
+
+test "v050 format assertion opt-in and format-assertion vocabulary" {
+    // Issue #3: uuid annotation-only by default, asserted with opt-in
+    let s_uuid = std.bytes.of_str("{\"type\":\"string\",\"format\":\"uuid\"}").view_of()
+    let bad_uuid = std.bytes.of_str("\"not-a-uuid\"").view_of()
+    let good_uuid = std.bytes.of_str("\"550e8400-e29b-41d4-a716-446655440000\"").view_of()
+    assert (validate_schema_bytes(s_uuid, bad_uuid)?).valid
+    assert !(validate_schema_bytes_with_options(s_uuid, bad_uuid, true)?).valid
+    assert (validate_schema_bytes_with_options(s_uuid, good_uuid, true)?).valid
+    assert (validate_schema_bytes_with_options(std.bytes.of_str("{\"format\":\"uuid\"}").view_of(), std.bytes.of_str("123").view_of(), true)?).valid
+
+    // Issue #4: date-time annotation-only by default, asserted with opt-in
+    let s_dt = std.bytes.of_str("{\"type\":\"string\",\"format\":\"date-time\"}").view_of()
+    assert (validate_schema_bytes(s_dt, std.bytes.of_str("\"2024-02-30T00:00:00Z\"").view_of())?).valid
+    assert !(validate_schema_bytes_with_options(s_dt, std.bytes.of_str("\"2024-02-30T00:00:00Z\"").view_of(), true)?).valid
+    assert (validate_schema_bytes_with_options(s_dt, std.bytes.of_str("\"2024-02-29T12:30:45.123Z\"").view_of(), true)?).valid
+    assert !(validate_schema_bytes_with_options(s_dt, std.bytes.of_str("\"2023-02-29T12:30:45Z\"").view_of(), true)?).valid
+    assert (validate_schema_bytes_with_options(s_dt, std.bytes.of_str("\"2016-12-31T23:59:60Z\"").view_of(), true)?).valid
+    assert (validate_schema_bytes_with_options(s_dt, std.bytes.of_str("\"2016-12-31T18:59:60-05:00\"").view_of(), true)?).valid
+    assert !(validate_schema_bytes_with_options(s_dt, std.bytes.of_str("\"2016-12-31T12:59:60Z\"").view_of(), true)?).valid
+
+    // Remaining built-in formats
+    assert check_format_assertion("date", "2000-02-29")
+    assert !check_format_assertion("date", "1900-02-29")
+    assert check_format_assertion("time", "08:30:00+02:00")
+    assert !check_format_assertion("time", "08:30:00")
+    assert check_format_assertion("ipv4", "192.0.2.1")
+    assert !check_format_assertion("ipv4", "01.2.3.4")
+    assert !check_format_assertion("ipv4", "256.0.0.1")
+    assert check_format_assertion("ipv6", "2001:db8::1")
+    assert check_format_assertion("ipv6", "::ffff:192.0.2.1")
+    assert !check_format_assertion("ipv6", "2001:::1")
+    assert check_format_assertion("email", "ops@example.com")
+    assert !check_format_assertion("email", "bad..dot@example.com")
+    assert !check_format_assertion("email", "@example.com")
+    assert check_format_assertion("hostname", "api-1.example.com")
+    assert !check_format_assertion("hostname", "-bad.example.com")
+    assert check_format_assertion("uri", "https://[::1]:8080/path?q=1#frag")
+    assert !check_format_assertion("uri", "/relative/path")
+    assert check_format_assertion("uri-reference", "/relative/path#ok")
+    assert !check_format_assertion("uri-reference", "http://bad host/")
+    assert check_format_assertion("json-pointer", "/a~1b/c~0d")
+    assert !check_format_assertion("json-pointer", "/bad~2escape")
+    assert check_format_assertion("regex", "^(?=ab)ab$$")
+    assert !check_format_assertion("regex", "[unclosed")
+    assert check_format_assertion("custom-unknown", "anything")
+
+    // Custom metaschema enabling format-assertion vocabulary
+    let ext = "{\"https://example.com/meta-fmt\":{\"$$id\":\"https://example.com/meta-fmt\",\"$$vocabulary\":{\"https://json-schema.org/draft/2020-12/vocab/core\":true,\"https://json-schema.org/draft/2020-12/vocab/validation\":true,\"https://json-schema.org/draft/2020-12/vocab/format-assertion\":true}}}"
+    let schema = "{\"$$schema\":\"https://example.com/meta-fmt\",\"type\":\"string\",\"format\":\"uuid\"}"
+    let req_bad = "{\"schema\":${schema},\"instance\":\"nope\",\"external_schemas\":${ext}}"
+    let rb_bytes = std.bytes.of_str(req_bad)
+    let rb = validate_schema_request_bytes(rb_bytes.view_of())?
+    assert !rb.valid
+    assert rb.errors[0u64].keyword == "format"
+
+    // Request envelope assert_formats flag (including after instance with cached schema_id)
+    let cache = SchemaCache.new()
+    let doc_b = std.bytes.of_str("{\"type\":\"string\",\"format\":\"uuid\"}")
+    let doc = compile_schema_from_cursor(std.json.Cursor.new(doc_b.view_of()))?
+    cache.insert("u1", move doc)?
+    let req_after_b = std.bytes.of_str("{\"schema_id\":\"u1\",\"instance\":\"not-a-uuid\",\"assert_formats\":true}")
+    let req_after = validate_schema_request_cursor_cached(std.json.Cursor.new(req_after_b.view_of()), false, cache)?
+    assert !req_after.valid
+    assert req_after.errors[0u64].keyword == "format"
+}

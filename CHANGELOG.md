@@ -2,6 +2,20 @@
 
 All notable changes to `blood-meter` are documented here. Format follows Keep a Changelog; versioning follows SemVer (pre-alpha `0.x`).
 
+## [0.5.0] — 2026-12-30
+
+### Added
+- **Linear-Time Thompson-NFA Lookahead Assertions (`core/src/regex_nfa.blood`)**: Supports positive `(?=...)` and negative `(?!...)` zero-width lookahead assertions (nested and quantified, `MAX_LOOKAROUNDS = 32`, state kinds `7u8`/`8u8`) via bottom-up reverse-NFA CSR bitmask precomputation (`Vec<u32>`), keeping matching strictly linear in input length with iterative epsilon closure (no recursion overflow). Closes `#2`.
+- **Accurate Fail-Closed Regex Diagnostics (`core/src/regex_nfa.blood`)**: Replaces misleading `nothing to repeat before quantifier in regex` errors on unsupported `(?...)` constructs with explicit diagnostics for `(?<=...)`, `(?<!...)`, `(?<name>...)`, lone `(?`, and unknown `(?...)`.
+- **Draft 2020-12 Format Assertion Module (`core/src/formats.blood`)**: Validates `uuid`, `date-time`, `date`, `time`, `ipv4`, `ipv6`, `email`, `hostname`, `uri`, `uri-reference`, `json-pointer`, and `regex` (Gregorian leap years, RFC 3339 UTC `23:59:60` leap-second normalization; unknown format names pass; non-strings ignored). Remains annotation-only by default; enabled via the `format-assertion` `$vocabulary` or opt-in `assert_formats: true`. Closes `#3` and `#4`.
+- **Backward-Compatible Options APIs (`core/src/schema2020.blood`)**: Added `compile_schema_from_cursor_with_options`, `compile_schema_from_cursor_with_externals_and_options`, `validate_schema_doc_with_instance_and_options`, `validate_schema_bytes_with_options`, and optional `"assert_formats": bool` on `validate_schema_request_cursor_cached` (safe regardless of JSON key order).
+
+### Verified
+- Official `JSON-Schema-Test-Suite` Draft 2020-12 core (`b66285956f2f`): **`1,262/1,262` (`100.00%`), `0` FAIL, `0` UNSUP**.
+- Format assertions (`assert_formats: true`, excluding the single annotation-only-by-default case per file): `format-uuid.json` `29/29`, `format-date.json` `82/82`, `format-ipv4.json` `41/41`, `format-ipv6.json` `51/51`, `format-json-pointer.json` `46/46`, `format-regex.json` `18/18`, `format-date-time.json` `54/57` (3 historical IERS leap-second table dates differ from algorithmic RFC 3339).
+- Dual toolchain: `blood check` + `blood test` (`25/25`) pass on both `blood 0.0.25` and `blood 0.0.28` (`BLOOD_TOOLCHAIN=local`).
+- Canonical suite `97/97`, negative proofs `6/6`, MCP black-box suites `11/11`, Agensi checks `12/12`.
+
 ## [0.4.0] — 2026-12-28
 
 ### Added

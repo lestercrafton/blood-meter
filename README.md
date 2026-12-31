@@ -1,12 +1,12 @@
-# `blood-meter` (`v0.4.0`)
+# `blood-meter` (`v0.5.0`)
 
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
-[![Version: v0.4.0](https://img.shields.io/badge/version-v0.4.0-informational.svg)](CHANGELOG.md)
+[![Version: v0.5.0](https://img.shields.io/badge/version-v0.5.0-informational.svg)](CHANGELOG.md)
 [![Blood Toolchain: 0.0.25](https://img.shields.io/badge/blood-0.0.25%20verified-orange.svg)](workspace.blood)
 
 Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetTicket` reserve/settle/release), `#1535` idempotency-safe retry & circuit-breaker engine, and **100.00% Draft 2020-12 core-compliant** JSON Schema validator (`1,262/1,262` PASS, `0` FAIL, `0` UNSUP; linear-time ReDoS-proof NFA regex, full `$id`/`$anchor`/`$dynamicRef`/`$vocabulary`/`external_schemas`, compiled-schema cache) written in Anomaly's [Blood](https://github.com/anomalyco/blood) programming language, dual-licensed under **MIT OR Apache-2.0**.
 
-> **Status**: Pre-alpha (`v0.4.0`). Compiled and verified on live `blood 0.0.25 (store vintage #e480e909)` on `macOS 15.8.2 (24H232)` (`arm64`, Apple M3 Max). All accepted benchmarks (`json-schema-org/JSON-Schema-Test-Suite`, Node `ajv 8.21.0`, Python `jsonschema 4.26.0`, float-drift & `#1535` retry safety) reproduce offline via `python3 -B -I bench/recount_accepted.py`.
+> **Status**: Pre-alpha (`v0.5.0`). Compiled and verified on live `blood 0.0.25 (store vintage #e480e909)` on `macOS 15.8.2 (24H232)` (`arm64`, Apple M3 Max). All accepted benchmarks (`json-schema-org/JSON-Schema-Test-Suite`, Node `ajv 8.21.0`, Python `jsonschema 4.26.0`, float-drift & `#1535` retry safety) reproduce offline via `python3 -B -I bench/recount_accepted.py`.
 
 ---
 
@@ -36,6 +36,7 @@ Overflow-safe token & micro-USD budget ledger (with compile-time linear `BudgetT
    - Pure Blood validator compiled into `SchemaDoc` and evaluated directly over `std.json.Cursor` (avoiding `std.json.Doc` lowering pitfalls like `#2148`).
    - Exact `DecimalRepr` lexical big-decimal arithmetic (no `f64` truncation or IEEE-754 drift): handles `1.0`/`-0.0`/`1e20`/`1.5e1` as `"integer"`, separates `false`/`0`/`1`/`true`, distinguishes `9007199254740993 > 9007199254740992`, and evaluates decimal `multipleOf` (`0.0075 % 0.0001 == 0`, `0.03 % 0.01 == 0`) exactly.
    - **New in `v0.2.0`**: `propertyNames`, `dependentRequired`, `dependentSchemas`, `contains` + `minContains` (incl. `0`) + `maxContains`, `unevaluatedProperties`, `unevaluatedItems` with `EvalAnn` annotation tracking (zero overhead when `!doc.has_uneval`), and persistent `SchemaCache` (`register-schema` + `schema_id`, `MAX_CACHED_SCHEMAS = 64`).
+   - **New in `v0.5.0`**: Bounded linear-time Thompson-NFA lookahead assertions `(?=...)` / `(?!...)` (`MAX_LOOKAROUNDS = 32`, bottom-up reverse-NFA CSR bitmask) plus accurate fail-closed errors for `(?<=...)`, `(?<!...)`, `(?<name>...)`, and unknown `(?...)`; opt-in Draft 2020-12 format assertion (`core/src/formats.blood`: `uuid`, `date-time`, `date`, `time`, `ipv4`, `ipv6`, `email`, `hostname`, `uri`, `uri-reference`, `json-pointer`, `regex`) activated via the `format-assertion` `$vocabulary` or `"assert_formats": true` while keeping default annotation-only semantics; verified on both `blood 0.0.25` and `blood 0.0.28` (`BLOOD_TOOLCHAIN=local`).
    - **New in `v0.4.0`**: Pure-Blood linear-time Thompson NFA regex (`core/src/regex_nfa.blood`: `pattern`, `patternProperties`, Unicode `\p{Letter}`/`\p{L}`, ReDoS-proof bounded compilation), RFC 3986 URI resolver + percent-decoding (`core/src/uri.blood`), embedded `$id`, `$anchor`, `$dynamicAnchor`, `$dynamicRef` (Draft 2020-12 bookend rule + dynamic scope stack), `$vocabulary` metaschema gating, optional inline `external_schemas` registry (for offline resolution of external URIs — zero network calls), empty `enum: []`, and lazy `$ref` compilation into unknown keywords.
    - Unregistered remote `$ref`, unregistered custom `$schema`, invalid regex syntax, and unresolved `$dynamicRef` still **fail closed** with `MeterError.SchemaError` (exit `2`).
    - Single-pass strict JSON framing rejects duplicate keys (including `\u0061` vs `a`), `NaN`/`Infinity`/`-Infinity`, unpaired/inverted UTF-16 surrogates, trailing tokens, and depth `> 128`.

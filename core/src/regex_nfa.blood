@@ -2,6 +2,7 @@ namespace core
 
 pub const MAX_NFA_STATES: u64 = 4096u64
 pub const MAX_REGEX_REPEAT: u64 = 256u64
+pub const MAX_LOOKAROUNDS: u64 = 32u64
 pub const NONE_STATE: u64 = 18446744073709551615u64
 
 @derive(Copy)
@@ -107,7 +108,7 @@ priv fn class_matches(cls: CharClass, cp: u32) -> bool {
     if cls.negated { !hit } else { hit }
 }
 
-// state kind: 0=Split, 1=Char, 2=AnyDot, 3=Class, 4=AnchorStart, 5=AnchorEnd, 6=Match
+// state kind: 0=Split, 1=Char, 2=AnyDot, 3=Class, 4=AnchorStart, 5=AnchorEnd, 6=Match, 7=PosLookahead, 8=NegLookahead
 @derive(Copy)
 pub struct NfaState {
     kind: u8,
@@ -117,9 +118,16 @@ pub struct NfaState {
     out2: u64,
 }
 
+priv struct LookaheadProg {
+    states: Vec<NfaState>,
+    start: u64,
+    match_id: u64,
+}
+
 pub struct RegexProg {
     priv states: Vec<NfaState>,
     priv classes: Vec<CharClass>,
+    priv lookaheads: Vec<LookaheadProg>,
     priv start: u64,
     priv anchored_start: bool,
 }
@@ -173,14 +181,17 @@ priv struct RegexParser {
     pos: u64,
     states: Vec<NfaState>,
     classes: Vec<CharClass>,
+    lookaheads: Vec<LookaheadProg>,
+    total_states: u64,
 }
 
 priv fn add_state(mut p: RegexParser, kind: u8, cp: u32, class_id: u64, out1: u64, out2: u64) -> u64 fails { MeterError } {
-    if p.states.len() >= MAX_NFA_STATES {
+    if p.total_states >= MAX_NFA_STATES {
         fail .SchemaError { detail: "regex exceeds maximum NFA state limit (${MAX_NFA_STATES})" }
     }
     let id = p.states.len()
     p.states.push(NfaState { kind, cp, class_id, out1, out2 })
+    p.total_states = p.total_states + 1u64
     id
 }
 
@@ -401,9 +412,10 @@ priv fn clone_atom_subgraph(mut p: RegexParser, orig_start: u64, orig_end_states
     // Clones states [orig_start .. orig_end_states) shifting internal links by delta.
     let count = orig_end_states - orig_start
     let base = p.states.len()
-    if base + count > MAX_NFA_STATES {
+    if p.total_states + count > MAX_NFA_STATES {
         fail .SchemaError { detail: "regex repetition exceeds maximum NFA state limit" }
     }
+    p.total_states = p.total_states + count
     let delta = base - orig_start
     let i: u64 = 0u64
     while i < count {
@@ -467,9 +479,53 @@ priv fn parse_atom(mut p: RegexParser) -> NfaFrag fails { MeterError } {
     } else if ch == 36u32 { // '$'
         let s = add_state(mut p, 5u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
         NfaFrag { start: s, outs: single_out(s, 1u8) }
-    } else if ch == 40u32 { // '(' or '(?:'
-        if p.pos + 1u64 < p.cps.len() && p.cps[p.pos] == 63u32 && p.cps[p.pos + 1u64] == 58u32 {
-            p.pos = p.pos + 2u64
+    } else if ch == 40u32 { // '(', '(?:', '(?=', '(?!'
+        if p.pos < p.cps.len() && p.cps[p.pos] == 63u32 {
+            if p.pos + 1u64 >= p.cps.len() {
+                fail .SchemaError { detail: "unclosed group '(?' in regex" }
+            }
+            let next_ch = p.cps[p.pos + 1u64]
+            if next_ch == 58u32 { // '(?:'
+                p.pos = p.pos + 2u64
+                let inner = parse_alt(mut p)?
+                if p.pos >= p.cps.len() || p.cps[p.pos] != 41u32 {
+                    fail .SchemaError { detail: "unclosed group '(' in regex" }
+                }
+                p.pos = p.pos + 1u64
+                return inner
+            } else if next_ch == 61u32 || next_ch == 33u32 { // '(?=' or '(?!'
+                let is_neg = next_ch == 33u32
+                p.pos = p.pos + 2u64
+                if p.lookaheads.len() >= MAX_LOOKAROUNDS {
+                    fail .SchemaError { detail: "regex exceeds maximum lookaround limit (${MAX_LOOKAROUNDS})" }
+                }
+                let outer_states = p.states.clone()
+                p.states = Vec.new()
+                let inner = parse_alt(mut p)?
+                if p.pos >= p.cps.len() || p.cps[p.pos] != 41u32 {
+                    fail .SchemaError { detail: "unclosed lookahead group in regex" }
+                }
+                p.pos = p.pos + 1u64
+                let match_id = add_state(mut p, 6u8, 0u32, 0u64, NONE_STATE, NONE_STATE)?
+                patch_outs(mut p, inner.outs, match_id)
+                let sub_states = p.states.clone()
+                p.states = outer_states
+                let look_id = p.lookaheads.len()
+                p.lookaheads.push(LookaheadProg { states: sub_states, start: inner.start, match_id })
+                let lkind: u8 = if is_neg { 8u8 } else { 7u8 }
+                let s = add_state(mut p, lkind, 0u32, look_id, NONE_STATE, NONE_STATE)?
+                return NfaFrag { start: s, outs: single_out(s, 1u8) }
+            } else if next_ch == 60u32 { // '(?<'
+                if p.pos + 2u64 < p.cps.len() && p.cps[p.pos + 2u64] == 61u32 {
+                    fail .SchemaError { detail: "unsupported lookbehind '(?<=...)' in regex" }
+                } else if p.pos + 2u64 < p.cps.len() && p.cps[p.pos + 2u64] == 33u32 {
+                    fail .SchemaError { detail: "unsupported lookbehind '(?<!...)' in regex" }
+                } else {
+                    fail .SchemaError { detail: "unsupported named capture group '(?<name>...)' in regex" }
+                }
+            } else {
+                fail .SchemaError { detail: "unsupported group construct '(?...)' in regex" }
+            }
         }
         let inner = parse_alt(mut p)?
         if p.pos >= p.cps.len() || p.cps[p.pos] != 41u32 {
@@ -703,6 +759,8 @@ pub fn compile_regex(pattern: str) -> RegexProg fails { MeterError } {
         pos: 0u64,
         states: Vec.new(),
         classes: Vec.new(),
+        lookaheads: Vec.new(),
+        total_states: 0u64,
     }
     let root = parse_alt(mut parser)?
     if parser.pos < parser.cps.len() {
@@ -714,50 +772,89 @@ pub fn compile_regex(pattern: str) -> RegexProg fails { MeterError } {
     RegexProg {
         states: parser.states,
         classes: parser.classes,
+        lookaheads: parser.lookaheads,
         start: root.start,
         anchored_start,
     }
 }
 
-priv fn add_eps_state(
-    prog: RegexProg,
-    s: u64,
-    pos: u64,
-    text_len: u64,
-    mut list: Vec<u64>,
-    mut seen: Vec<bool>,
-) -> bool {
-    if s == NONE_STATE || seen[s] {
-        return false
+priv struct RevAdj {
+    offsets: Vec<u64>,
+    targets: Vec<u64>,
+}
+
+priv fn build_rev_adj(states: Vec<NfaState>, want_eps: bool) -> RevAdj {
+    let n = states.len()
+    let counts: Vec<u64> = Vec.with_capacity(n)
+    let i: u64 = 0u64
+    while i < n {
+        counts.push(0u64)
+        i = i + 1u64
     }
-    seen[s] = true
-    let st = prog.states[s]
-    if st.kind == 6u8 { // Match
-        return true
-    } else if st.kind == 0u8 { // Split
-        if add_eps_state(prog, st.out1, pos, text_len, mut list, mut seen) {
-            return true
-        }
-        if add_eps_state(prog, st.out2, pos, text_len, mut list, mut seen) {
-            return true
-        }
-        false
-    } else if st.kind == 4u8 { // AnchorStart '^'
-        if pos == 0u64 {
-            add_eps_state(prog, st.out1, pos, text_len, mut list, mut seen)
+    let u: u64 = 0u64
+    while u < n {
+        let st = states[u]
+        if want_eps {
+            if st.kind == 0u8 {
+                if st.out1 < n { counts[st.out1] = counts[st.out1] + 1u64 }
+                if st.out2 < n { counts[st.out2] = counts[st.out2] + 1u64 }
+            } else if st.kind == 4u8 || st.kind == 5u8 || st.kind == 7u8 || st.kind == 8u8 {
+                if st.out1 < n { counts[st.out1] = counts[st.out1] + 1u64 }
+            }
         } else {
-            false
+            if st.kind == 1u8 || st.kind == 2u8 || st.kind == 3u8 {
+                if st.out1 < n { counts[st.out1] = counts[st.out1] + 1u64 }
+            }
         }
-    } else if st.kind == 5u8 { // AnchorEnd '$'
-        if pos == text_len {
-            add_eps_state(prog, st.out1, pos, text_len, mut list, mut seen)
-        } else {
-            false
-        }
-    } else {
-        list.push(s)
-        false
+        u = u + 1u64
     }
+    let offsets: Vec<u64> = Vec.with_capacity(n + 1u64)
+    let cursor: Vec<u64> = Vec.with_capacity(n)
+    let acc: u64 = 0u64
+    let k: u64 = 0u64
+    while k < n {
+        offsets.push(acc)
+        cursor.push(acc)
+        acc = acc + counts[k]
+        k = k + 1u64
+    }
+    offsets.push(acc)
+    let targets: Vec<u64> = Vec.with_capacity(acc)
+    let z: u64 = 0u64
+    while z < acc {
+        targets.push(0u64)
+        z = z + 1u64
+    }
+    let u2: u64 = 0u64
+    while u2 < n {
+        let st = states[u2]
+        if want_eps {
+            if st.kind == 0u8 {
+                if st.out1 < n {
+                    targets[cursor[st.out1]] = u2
+                    cursor[st.out1] = cursor[st.out1] + 1u64
+                }
+                if st.out2 < n {
+                    targets[cursor[st.out2]] = u2
+                    cursor[st.out2] = cursor[st.out2] + 1u64
+                }
+            } else if st.kind == 4u8 || st.kind == 5u8 || st.kind == 7u8 || st.kind == 8u8 {
+                if st.out1 < n {
+                    targets[cursor[st.out1]] = u2
+                    cursor[st.out1] = cursor[st.out1] + 1u64
+                }
+            }
+        } else {
+            if st.kind == 1u8 || st.kind == 2u8 || st.kind == 3u8 {
+                if st.out1 < n {
+                    targets[cursor[st.out1]] = u2
+                    cursor[st.out1] = cursor[st.out1] + 1u64
+                }
+            }
+        }
+        u2 = u2 + 1u64
+    }
+    RevAdj { offsets, targets }
 }
 
 priv fn reset_seen(mut seen: Vec<bool>) {
@@ -769,12 +866,207 @@ priv fn reset_seen(mut seen: Vec<bool>) {
     }
 }
 
+priv fn state_matches_cp(st: NfaState, classes: Vec<CharClass>, cp: u32) -> bool {
+    if st.kind == 1u8 {
+        st.cp == cp
+    } else if st.kind == 2u8 {
+        cp != 10u32 && cp != 13u32
+    } else if st.kind == 3u8 {
+        class_matches(classes[st.class_id], cp)
+    } else {
+        false
+    }
+}
+
+priv fn rev_add_eps(
+    states: Vec<NfaState>,
+    rev_eps: RevAdj,
+    seed: u64,
+    pos: u64,
+    text_len: u64,
+    look_mask: Vec<u32>,
+    mut list: Vec<u64>,
+    mut seen: Vec<bool>,
+    mut stack: Vec<u64>,
+) {
+    if seed == NONE_STATE || seen[seed] {
+        return
+    }
+    seen[seed] = true
+    list.push(seed)
+    stack.push(seed)
+    let mask_here = look_mask[pos]
+    while !stack.is_empty() {
+        let t = try {
+            stack.pop()?
+        } catch {
+            std.NotFound { .. } => break,
+        }
+        let lo = rev_eps.offsets[t]
+        let hi = rev_eps.offsets[t + 1u64]
+        let ei = lo
+        while ei < hi {
+            let u = rev_eps.targets[ei]
+            ei = ei + 1u64
+            if seen[u] {
+                continue
+            }
+            let ust = states[u]
+            let ok = if ust.kind == 0u8 {
+                true
+            } else if ust.kind == 4u8 {
+                pos == 0u64
+            } else if ust.kind == 5u8 {
+                pos == text_len
+            } else if ust.kind == 7u8 {
+                (mask_here & (1u32 << ust.class_id.to_u32())) != 0u32
+            } else if ust.kind == 8u8 {
+                (mask_here & (1u32 << ust.class_id.to_u32())) == 0u32
+            } else {
+                false
+            }
+            if ok {
+                seen[u] = true
+                list.push(u)
+                stack.push(u)
+            }
+        }
+    }
+}
+
+priv fn build_look_mask(prog: RegexProg, cps: Vec<u32>) -> Vec<u32> {
+    let text_len = cps.len()
+    let look_mask: Vec<u32> = Vec.with_capacity(text_len + 1u64)
+    let z: u64 = 0u64
+    while z <= text_len {
+        look_mask.push(0u32)
+        z = z + 1u64
+    }
+    let li: u64 = 0u64
+    let ln = prog.lookaheads.len()
+    while li < ln {
+        let sub = prog.lookaheads[li]
+        let bit: u32 = 1u32 << li.to_u32()
+        let rev_eps = build_rev_adj(sub.states, true)
+        let rev_step = build_rev_adj(sub.states, false)
+        let n = sub.states.len()
+        let cur: Vec<u64> = Vec.with_capacity(n)
+        let nxt: Vec<u64> = Vec.with_capacity(n)
+        let stack: Vec<u64> = Vec.with_capacity(n)
+        let seen: Vec<bool> = Vec.with_capacity(n)
+        let k: u64 = 0u64
+        while k < n {
+            seen.push(false)
+            k = k + 1u64
+        }
+        let pos = text_len
+        rev_add_eps(sub.states, rev_eps, sub.match_id, pos, text_len, look_mask, mut cur, mut seen, mut stack)
+        if seen[sub.start] {
+            look_mask[pos] = look_mask[pos] | bit
+        }
+        while pos > 0u64 {
+            let prev_pos = pos - 1u64
+            let cp = cps[prev_pos]
+            nxt.clear()
+            reset_seen(mut seen)
+            let ci: u64 = 0u64
+            let cn = cur.len()
+            while ci < cn {
+                let t = cur[ci]
+                let lo = rev_step.offsets[t]
+                let hi = rev_step.offsets[t + 1u64]
+                let si = lo
+                while si < hi {
+                    let u = rev_step.targets[si]
+                    if state_matches_cp(sub.states[u], prog.classes, cp) {
+                        rev_add_eps(sub.states, rev_eps, u, prev_pos, text_len, look_mask, mut nxt, mut seen, mut stack)
+                    }
+                    si = si + 1u64
+                }
+                ci = ci + 1u64
+            }
+            rev_add_eps(sub.states, rev_eps, sub.match_id, prev_pos, text_len, look_mask, mut nxt, mut seen, mut stack)
+            if seen[sub.start] {
+                look_mask[prev_pos] = look_mask[prev_pos] | bit
+            }
+            cur.clear()
+            let j: u64 = 0u64
+            let nn = nxt.len()
+            while j < nn {
+                cur.push(nxt[j])
+                j = j + 1u64
+            }
+            pos = prev_pos
+        }
+        li = li + 1u64
+    }
+    look_mask
+}
+
+priv fn add_eps_state(
+    prog: RegexProg,
+    seed: u64,
+    pos: u64,
+    text_len: u64,
+    look_mask: Vec<u32>,
+    mut list: Vec<u64>,
+    mut seen: Vec<bool>,
+    mut stack: Vec<u64>,
+) -> bool {
+    if seed == NONE_STATE || seen[seed] {
+        return false
+    }
+    stack.push(seed)
+    let has_looks = !look_mask.is_empty()
+    let mask_here: u32 = if has_looks { look_mask[pos] } else { 0u32 }
+    while !stack.is_empty() {
+        let s = try {
+            stack.pop()?
+        } catch {
+            std.NotFound { .. } => break,
+        }
+        if s == NONE_STATE || seen[s] {
+            continue
+        }
+        seen[s] = true
+        let st = prog.states[s]
+        if st.kind == 6u8 { // Match
+            stack.clear()
+            return true
+        } else if st.kind == 0u8 { // Split
+            if st.out2 != NONE_STATE && !seen[st.out2] { stack.push(st.out2) }
+            if st.out1 != NONE_STATE && !seen[st.out1] { stack.push(st.out1) }
+        } else if st.kind == 4u8 { // AnchorStart '^'
+            if pos == 0u64 && st.out1 != NONE_STATE && !seen[st.out1] { stack.push(st.out1) }
+        } else if st.kind == 5u8 { // AnchorEnd '$'
+            if pos == text_len && st.out1 != NONE_STATE && !seen[st.out1] { stack.push(st.out1) }
+        } else if st.kind == 7u8 { // PosLookahead '(?=...)'
+            if has_looks && (mask_here & (1u32 << st.class_id.to_u32())) != 0u32 {
+                if st.out1 != NONE_STATE && !seen[st.out1] { stack.push(st.out1) }
+            }
+        } else if st.kind == 8u8 { // NegLookahead '(?!...)'
+            if !has_looks || (mask_here & (1u32 << st.class_id.to_u32())) == 0u32 {
+                if st.out1 != NONE_STATE && !seen[st.out1] { stack.push(st.out1) }
+            }
+        } else {
+            list.push(s)
+        }
+    }
+    false
+}
+
 pub fn regex_is_match(prog: RegexProg, text: str) -> bool {
     let cps = decode_utf8_cps(text)
     let text_len = cps.len()
+    let look_mask: Vec<u32> = if prog.lookaheads.is_empty() {
+        Vec.new()
+    } else {
+        build_look_mask(prog, cps)
+    }
     let num_states = prog.states.len()
     let cur: Vec<u64> = Vec.with_capacity(num_states)
     let nxt: Vec<u64> = Vec.with_capacity(num_states)
+    let stack: Vec<u64> = Vec.with_capacity(num_states)
     let seen: Vec<bool> = Vec.with_capacity(num_states)
     let k: u64 = 0u64
     while k < num_states {
@@ -785,7 +1077,7 @@ pub fn regex_is_match(prog: RegexProg, text: str) -> bool {
     let pos: u64 = 0u64
     loop {
         if pos == 0u64 || !prog.anchored_start {
-            if add_eps_state(prog, prog.start, pos, text_len, mut cur, mut seen) {
+            if add_eps_state(prog, prog.start, pos, text_len, look_mask, mut cur, mut seen, mut stack) {
                 return true
             }
         }
@@ -799,16 +1091,8 @@ pub fn regex_is_match(prog: RegexProg, text: str) -> bool {
         let cn = cur.len()
         while i < cn {
             let st = prog.states[cur[i]]
-            let matched = false
-            if st.kind == 1u8 {
-                matched = st.cp == cp
-            } else if st.kind == 2u8 {
-                matched = cp != 10u32 && cp != 13u32
-            } else if st.kind == 3u8 {
-                matched = class_matches(prog.classes[st.class_id], cp)
-            }
-            if matched {
-                if add_eps_state(prog, st.out1, pos + 1u64, text_len, mut nxt, mut seen) {
+            if state_matches_cp(st, prog.classes, cp) {
+                if add_eps_state(prog, st.out1, pos + 1u64, text_len, look_mask, mut nxt, mut seen, mut stack) {
                     return true
                 }
             }
