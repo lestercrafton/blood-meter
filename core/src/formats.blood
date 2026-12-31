@@ -1,0 +1,631 @@
+namespace core
+
+priv fn fmt_is_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+priv fn fmt_is_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+priv fn fmt_is_alnum(b: u8) -> bool {
+    fmt_is_alpha(b) || fmt_is_digit(b)
+}
+
+priv fn fmt_is_hex(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8)
+        || (b >= 65u8 && b <= 70u8)
+        || (b >= 97u8 && b <= 102u8)
+}
+
+priv fn fmt_parse_2digits(s: str, off: u64) -> Option<u64> {
+    if off + 2u64 > s.len() {
+        return .None
+    }
+    let a = s.byte(off)
+    let b = s.byte(off + 1u64)
+    if !fmt_is_digit(a) || !fmt_is_digit(b) {
+        return .None
+    }
+    .Some((a - 48u8).to_u64() * 10u64 + (b - 48u8).to_u64())
+}
+
+priv fn fmt_parse_4digits(s: str, off: u64) -> Option<u64> {
+    if off + 4u64 > s.len() {
+        return .None
+    }
+    let hi = fmt_parse_2digits(s, off)?
+    let lo = fmt_parse_2digits(s, off + 2u64)?
+    .Some(hi * 100u64 + lo)
+}
+
+priv fn fmt_is_leap_year(y: u64) -> bool {
+    (y % 4u64 == 0u64 && y % 100u64 != 0u64) || (y % 400u64 == 0u64)
+}
+
+priv fn fmt_days_in_month(y: u64, m: u64) -> u64 {
+    if m == 2u64 {
+        if fmt_is_leap_year(y) { 29u64 } else { 28u64 }
+    } else if m == 4u64 || m == 6u64 || m == 9u64 || m == 11u64 {
+        30u64
+    } else if m >= 1u64 && m <= 12u64 {
+        31u64
+    } else {
+        0u64
+    }
+}
+
+pub fn is_valid_uuid(s: str) -> bool {
+    if s.len() != 36u64 {
+        return false
+    }
+    let i: u64 = 0u64
+    while i < 36u64 {
+        let b = s.byte(i)
+        if i == 8u64 || i == 13u64 || i == 18u64 || i == 23u64 {
+            if b != 45u8 {
+                return false
+            }
+        } else {
+            if !fmt_is_hex(b) {
+                return false
+            }
+        }
+        i = i + 1u64
+    }
+    true
+}
+
+priv fn is_valid_date_at(s: str, off: u64) -> bool {
+    if off + 10u64 > s.len() {
+        return false
+    }
+    if s.byte(off + 4u64) != 45u8 || s.byte(off + 7u64) != 45u8 {
+        return false
+    }
+    let year = match fmt_parse_4digits(s, off) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let month = match fmt_parse_2digits(s, off + 5u64) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let day = match fmt_parse_2digits(s, off + 8u64) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    if month < 1u64 || month > 12u64 {
+        return false
+    }
+    let max_day = fmt_days_in_month(year, month)
+    day >= 1u64 && day <= max_day
+}
+
+pub fn is_valid_date(s: str) -> bool {
+    s.len() == 10u64 && is_valid_date_at(s, 0u64)
+}
+
+priv fn is_valid_time_at(s: str, off: u64) -> bool {
+    let n = s.len()
+    if off + 9u64 > n {
+        return false
+    }
+    if s.byte(off + 2u64) != 58u8 || s.byte(off + 5u64) != 58u8 {
+        return false
+    }
+    let hh = match fmt_parse_2digits(s, off) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let mm = match fmt_parse_2digits(s, off + 3u64) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    let ss = match fmt_parse_2digits(s, off + 6u64) {
+        .Some(v) => v,
+        .None => return false,
+    }
+    if hh > 23u64 || mm > 59u64 || ss > 60u64 {
+        return false
+    }
+    let p = off + 8u64
+    if p < n && s.byte(p) == 46u8 { // '.'
+        p = p + 1u64
+        let frac_digits: u64 = 0u64
+        while p < n && fmt_is_digit(s.byte(p)) {
+            frac_digits = frac_digits + 1u64
+            p = p + 1u64
+        }
+        if frac_digits == 0u64 {
+            return false
+        }
+    }
+    if p >= n {
+        return false
+    }
+    let tz_b = s.byte(p)
+    let tz_off_min: i64 = 0i64
+    if tz_b == 90u8 || tz_b == 122u8 { // 'Z' or 'z'
+        if p + 1u64 != n {
+            return false
+        }
+    } else if tz_b == 43u8 || tz_b == 45u8 { // '+' or '-'
+        if p + 6u64 != n || s.byte(p + 3u64) != 58u8 {
+            return false
+        }
+        let tz_h = match fmt_parse_2digits(s, p + 1u64) {
+            .Some(v) => v,
+            .None => return false,
+        }
+        let tz_m = match fmt_parse_2digits(s, p + 4u64) {
+            .Some(v) => v,
+            .None => return false,
+        }
+        if tz_h > 23u64 || tz_m > 59u64 {
+            return false
+        }
+        let mag = (tz_h * 60u64 + tz_m).to_i64()
+        tz_off_min = if tz_b == 43u8 { mag } else { 0i64 - mag }
+    } else {
+        return false
+    }
+    if ss == 60u64 {
+        // RFC 3339 leap second must correspond to 23:59:60 UTC
+        let local_min = (hh * 60u64 + mm).to_i64()
+        let utc_min = (local_min - tz_off_min + 1440i64) % 1440i64
+        if utc_min != 1439i64 {
+            return false
+        }
+    }
+    true
+}
+
+pub fn is_valid_time(s: str) -> bool {
+    is_valid_time_at(s, 0u64)
+}
+
+pub fn is_valid_date_time(s: str) -> bool {
+    if s.len() < 20u64 {
+        return false
+    }
+    if !is_valid_date_at(s, 0u64) {
+        return false
+    }
+    let sep = s.byte(10u64)
+    if sep != 84u8 && sep != 116u8 { // 'T' or 't'
+        return false
+    }
+    is_valid_time_at(s, 11u64)
+}
+
+priv fn is_valid_ipv4_slice(s: str, start: u64, end: u64) -> bool {
+    if start >= end {
+        return false
+    }
+    let octets: u64 = 0u64
+    let i = start
+    while i < end {
+        let oct_start = i
+        let val: u64 = 0u64
+        while i < end && s.byte(i) != 46u8 {
+            let b = s.byte(i)
+            if !fmt_is_digit(b) {
+                return false
+            }
+            val = val * 10u64 + (b - 48u8).to_u64()
+            if val > 255u64 {
+                return false
+            }
+            i = i + 1u64
+        }
+        let dlen = i - oct_start
+        if dlen == 0u64 || dlen > 3u64 {
+            return false
+        }
+        if dlen > 1u64 && s.byte(oct_start) == 48u8 {
+            return false
+        }
+        octets = octets + 1u64
+        if octets > 4u64 {
+            return false
+        }
+        if i < end {
+            // Must be '.' and not trailing dot
+            i = i + 1u64
+            if i == end {
+                return false
+            }
+        }
+    }
+    octets == 4u64
+}
+
+pub fn is_valid_ipv4(s: str) -> bool {
+    is_valid_ipv4_slice(s, 0u64, s.len())
+}
+
+priv fn ipv6_count_half(s: str, h_start: u64, h_end: u64, allow_v4: bool) -> i64 {
+    if h_start == h_end {
+        return 0i64
+    }
+    if s.byte(h_start) == 58u8 || s.byte(h_end - 1u64) == 58u8 {
+        return -1i64
+    }
+    let groups: i64 = 0i64
+    let p = h_start
+    while p < h_end {
+        let seg = p
+        let has_dot = false
+        while p < h_end && s.byte(p) != 58u8 {
+            if s.byte(p) == 46u8 {
+                has_dot = true
+            }
+            p = p + 1u64
+        }
+        if has_dot {
+            if !allow_v4 || p != h_end || !is_valid_ipv4_slice(s, seg, p) {
+                return -1i64
+            }
+            groups = groups + 2i64
+        } else {
+            let gl = p - seg
+            if gl == 0u64 || gl > 4u64 {
+                return -1i64
+            }
+            let k = seg
+            while k < p {
+                if !fmt_is_hex(s.byte(k)) {
+                    return -1i64
+                }
+                k = k + 1u64
+            }
+            groups = groups + 1i64
+        }
+        if p < h_end {
+            p = p + 1u64
+        }
+    }
+    groups
+}
+
+priv fn is_valid_ipv6_slice(s: str, start: u64, end: u64) -> bool {
+    if end <= start + 1u64 {
+        return false
+    }
+    let dbl_idx = end
+    let i = start
+    while i + 1u64 < end {
+        if s.byte(i) == 58u8 && s.byte(i + 1u64) == 58u8 {
+            if dbl_idx != end {
+                return false
+            }
+            dbl_idx = i
+            i = i + 2u64
+            if i < end && s.byte(i) == 58u8 {
+                return false
+            }
+        } else {
+            i = i + 1u64
+        }
+    }
+    if dbl_idx == end {
+        ipv6_count_half(s, start, end, true) == 8i64
+    } else {
+        let left = ipv6_count_half(s, start, dbl_idx, false)
+        let right = ipv6_count_half(s, dbl_idx + 2u64, end, true)
+        if left < 0i64 || right < 0i64 {
+            return false
+        }
+        left + right < 8i64
+    }
+}
+
+pub fn is_valid_ipv6(s: str) -> bool {
+    is_valid_ipv6_slice(s, 0u64, s.len())
+}
+
+pub fn is_valid_hostname(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 || n > 253u64 {
+        return false
+    }
+    let i: u64 = 0u64
+    let label_len: u64 = 0u64
+    let prev_b: u8 = 0u8
+    while i < n {
+        let b = s.byte(i)
+        if b == 46u8 {
+            if label_len == 0u64 || prev_b == 45u8 {
+                return false
+            }
+            label_len = 0u64
+            prev_b = b
+        } else if fmt_is_alnum(b) || b == 45u8 {
+            if label_len == 0u64 && b == 45u8 {
+                return false
+            }
+            label_len = label_len + 1u64
+            if label_len > 63u64 {
+                return false
+            }
+            prev_b = b
+        } else {
+            return false
+        }
+        i = i + 1u64
+    }
+    label_len > 0u64 && prev_b != 45u8
+}
+
+priv fn is_email_atom_byte(b: u8) -> bool {
+    fmt_is_alnum(b)
+        || b == 33u8 || b == 35u8 || b == 36u8 || b == 37u8 || b == 38u8
+        || b == 39u8 || b == 42u8 || b == 43u8 || b == 45u8 || b == 47u8
+        || b == 61u8 || b == 63u8 || b == 94u8 || b == 95u8 || b == 96u8
+        || b == 123u8 || b == 124u8 || b == 125u8 || b == 126u8
+}
+
+pub fn is_valid_email(s: str) -> bool {
+    let n = s.len()
+    if n < 3u64 || n > 320u64 {
+        return false
+    }
+    let at_pos = n
+    let i: u64 = 0u64
+    while i < n {
+        if s.byte(i) == 64u8 { // '@'
+            if at_pos != n {
+                return false
+            }
+            at_pos = i
+        }
+        i = i + 1u64
+    }
+    if at_pos == 0u64 || at_pos >= n - 1u64 || at_pos > 64u64 {
+        return false
+    }
+    // Validate dot-atom local part
+    let j: u64 = 0u64
+    let prev_dot = true
+    while j < at_pos {
+        let b = s.byte(j)
+        if b == 46u8 {
+            if prev_dot {
+                return false
+            }
+            prev_dot = true
+        } else if is_email_atom_byte(b) {
+            prev_dot = false
+        } else {
+            return false
+        }
+        j = j + 1u64
+    }
+    if prev_dot {
+        return false
+    }
+    let dlen = n - (at_pos + 1u64)
+    if dlen == 0u64 || dlen > 255u64 {
+        return false
+    }
+    let domain = s[(at_pos + 1u64)..n]
+    if domain.len() >= 2u64 && domain.byte(0u64) == 91u8 && domain.byte(domain.len() - 1u64) == 93u8 {
+        return is_valid_ipv4_slice(domain, 1u64, domain.len() - 1u64)
+    }
+    is_valid_hostname(domain)
+}
+
+priv fn is_uri_forbidden_byte(b: u8) -> bool {
+    b <= 32u8 || b >= 127u8
+        || b == 34u8 || b == 60u8 || b == 62u8
+        || b == 92u8 || b == 94u8 || b == 96u8
+        || b == 123u8 || b == 124u8 || b == 125u8
+}
+
+priv fn is_valid_uri_common(s: str, require_scheme: bool) -> bool {
+    let n = s.len()
+    if require_scheme && n == 0u64 {
+        return false
+    }
+    // Check character validity, percent escapes, and single fragment '#'
+    let seen_hash = false
+    let i: u64 = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if is_uri_forbidden_byte(b) {
+            return false
+        }
+        if b == 37u8 { // '%'
+            if i + 2u64 >= n || !fmt_is_hex(s.byte(i + 1u64)) || !fmt_is_hex(s.byte(i + 2u64)) {
+                return false
+            }
+            i = i + 3u64
+            continue
+        }
+        if b == 35u8 { // '#'
+            if seen_hash {
+                return false
+            }
+            seen_hash = true
+        }
+        i = i + 1u64
+    }
+    // Find scheme end (if ':' appears before '/', '?', '#')
+    let colon_pos = n
+    let k: u64 = 0u64
+    while k < n {
+        let b = s.byte(k)
+        if b == 58u8 {
+            colon_pos = k
+            break
+        }
+        if b == 47u8 || b == 63u8 || b == 35u8 {
+            break
+        }
+        k = k + 1u64
+    }
+    let after_scheme: u64 = 0u64
+    if colon_pos < n {
+        if colon_pos == 0u64 || !fmt_is_alpha(s.byte(0u64)) {
+            return false
+        }
+        let sc: u64 = 1u64
+        while sc < colon_pos {
+            let sb = s.byte(sc)
+            if !fmt_is_alnum(sb) && sb != 43u8 && sb != 45u8 && sb != 46u8 {
+                return false
+            }
+            sc = sc + 1u64
+        }
+        after_scheme = colon_pos + 1u64
+    } else if require_scheme {
+        return false
+    }
+    // Check '[' and ']' only appear cleanly inside authority host literal
+    let auth_start = n
+    let auth_end = n
+    if after_scheme + 1u64 < n && s.byte(after_scheme) == 47u8 && s.byte(after_scheme + 1u64) == 47u8 {
+        auth_start = after_scheme + 2u64
+        auth_end = auth_start
+        while auth_end < n {
+            let ab = s.byte(auth_end)
+            if ab == 47u8 || ab == 63u8 || ab == 35u8 {
+                break
+            }
+            auth_end = auth_end + 1u64
+        }
+        let host_start = auth_start
+        let m = auth_start
+        while m < auth_end {
+            if s.byte(m) == 64u8 { // userinfo@
+                host_start = m + 1u64
+            }
+            m = m + 1u64
+        }
+        if host_start < auth_end && s.byte(host_start) == 91u8 { // '['
+            let close = host_start + 1u64
+            while close < auth_end && s.byte(close) != 93u8 {
+                close = close + 1u64
+            }
+            if close >= auth_end {
+                return false
+            }
+            if !is_valid_ipv6_slice(s, host_start + 1u64, close) {
+                return false
+            }
+            let after_lit = close + 1u64
+            if after_lit < auth_end {
+                if s.byte(after_lit) != 58u8 {
+                    return false
+                }
+                let pt = after_lit + 1u64
+                while pt < auth_end {
+                    if !fmt_is_digit(s.byte(pt)) {
+                        return false
+                    }
+                    pt = pt + 1u64
+                }
+            }
+            // Reject any extra '[' or ']' inside rest of URI
+            let z = after_lit
+            while z < n {
+                let zb = s.byte(z)
+                if zb == 91u8 || zb == 93u8 {
+                    return false
+                }
+                z = z + 1u64
+            }
+            return true
+        }
+    }
+    let z = 0u64
+    while z < n {
+        let zb = s.byte(z)
+        if zb == 91u8 || zb == 93u8 {
+            return false
+        }
+        z = z + 1u64
+    }
+    true
+}
+
+pub fn is_valid_uri(s: str) -> bool {
+    is_valid_uri_common(s, true)
+}
+
+pub fn is_valid_uri_reference(s: str) -> bool {
+    is_valid_uri_common(s, false)
+}
+
+pub fn is_valid_json_pointer(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 {
+        return true
+    }
+    if s.byte(0u64) != 47u8 { // '/'
+        return false
+    }
+    let i: u64 = 1u64
+    while i < n {
+        if s.byte(i) == 126u8 { // '~'
+            if i + 1u64 >= n {
+                return false
+            }
+            let nxt = s.byte(i + 1u64)
+            if nxt != 48u8 && nxt != 49u8 { // '0' or '1'
+                return false
+            }
+            i = i + 2u64
+        } else {
+            i = i + 1u64
+        }
+    }
+    true
+}
+
+pub fn is_valid_regex_format(s: str) -> bool {
+    try {
+        let _ = compile_regex(s)?
+        true
+    } catch {
+        MeterError.SchemaError { .. }
+        | MeterError.InvalidJson { .. }
+        | MeterError.ValidationFailed { .. }
+        | MeterError.Overflow { .. }
+        | MeterError.BudgetExceeded { .. }
+        | MeterError.StepCapExceeded { .. }
+        | MeterError.UnknownModel { .. }
+        | MeterError.InvalidTicket { .. } => false,
+    }
+}
+
+pub fn check_format_assertion(fmt: str, s: str) -> bool {
+    if fmt == "uuid" {
+        is_valid_uuid(s)
+    } else if fmt == "date-time" {
+        is_valid_date_time(s)
+    } else if fmt == "date" {
+        is_valid_date(s)
+    } else if fmt == "time" {
+        is_valid_time(s)
+    } else if fmt == "ipv4" {
+        is_valid_ipv4(s)
+    } else if fmt == "ipv6" {
+        is_valid_ipv6(s)
+    } else if fmt == "email" {
+        is_valid_email(s)
+    } else if fmt == "hostname" {
+        is_valid_hostname(s)
+    } else if fmt == "uri" {
+        is_valid_uri(s)
+    } else if fmt == "uri-reference" {
+        is_valid_uri_reference(s)
+    } else if fmt == "json-pointer" {
+        is_valid_json_pointer(s)
+    } else if fmt == "regex" {
+        is_valid_regex_format(s)
+    } else {
+        true
+    }
+}
